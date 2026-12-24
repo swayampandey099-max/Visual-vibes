@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { onAuthStateChanged, signOut, type User as FirebaseAuthUser } from 'firebase/auth';
+import { getRedirectResult, onAuthStateChanged, signOut, type User as FirebaseAuthUser } from 'firebase/auth';
 import {
   Bell,
   Clock,
@@ -206,8 +206,11 @@ function WorkspaceApp() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  // Auth listener
+  // Auth listener (+ resolve any redirect sign-in fallback)
   useEffect(() => {
+    void getRedirectResult(auth).catch((err) => {
+      console.warn('Redirect sign-in check:', err?.code || err?.message);
+    });
     const unsub = onAuthStateChanged(auth, async (user) => {
       setAuthUser(user);
       if (user) {

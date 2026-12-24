@@ -143,7 +143,7 @@ export function LandingPage({
             style={{ y: heroBrandY, scale: heroBrandScale, opacity: heroBrandOpacity }}
             className="flex flex-col items-center mb-8 will-change-transform"
           >
-            <div className="h-24 w-24 sm:h-28 sm:w-28 rounded-3xl overflow-hidden bg-[#0F121E] border border-slate-300/60 dark:border-white/15 shadow-2xl shadow-slate-900/15 dark:shadow-black/50 mb-5">
+            <div className="h-24 w-24 sm:h-28 sm:w-28 rounded-full overflow-hidden bg-[#0F121E] shadow-2xl shadow-slate-900/15 dark:shadow-black/50 mb-5">
               <img
                 src={OFFICIAL_LOGO_PATH}
                 alt="VISUAL VIBES logo"
@@ -175,7 +175,7 @@ export function LandingPage({
                 className="relative inline-grid align-baseline text-center [perspective:700px] mr-[0.22em]"
               >
                 {/* Invisible width anchor keeps surrounding headline perfectly steady */}
-                <span aria-hidden="true" className="col-start-1 row-start-1 invisible italic pr-[0.1em] select-none">
+                <span aria-hidden="true" className="col-start-1 row-start-1 invisible italic font-normal pr-[0.1em] select-none">
                   Organize
                 </span>
                 <AnimatePresence mode="wait" initial={false}>
@@ -185,7 +185,7 @@ export function LandingPage({
                     animate={{ rotateX: 0, opacity: 1, y: 0 }}
                     exit={{ rotateX: 75, opacity: 0, y: '-0.22em' }}
                     transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-                    className={`col-start-1 row-start-1 italic font-bold pr-[0.1em] origin-center will-change-transform ${FLIP_WORDS[flipIndex].colorClass}`}
+                    className={`col-start-1 row-start-1 italic font-normal pr-[0.1em] origin-center will-change-transform ${FLIP_WORDS[flipIndex].colorClass}`}
                   >
                     {FLIP_WORDS[flipIndex].text}
                   </motion.span>

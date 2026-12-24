@@ -7,17 +7,17 @@ interface BrandLogoProps {
 }
 
 const SIZE_CLASSES: Record<NonNullable<BrandLogoProps['size']>, string> = {
-  sm: 'h-8 w-8 rounded-lg',
-  md: 'h-9 w-9 rounded-lg',
-  lg: 'h-12 w-12 rounded-xl',
-  xl: 'h-16 w-16 rounded-2xl',
+  sm: 'h-8 w-8 rounded-full',
+  md: 'h-9 w-9 rounded-full',
+  lg: 'h-12 w-12 rounded-full',
+  xl: 'h-16 w-16 rounded-full',
 };
 
 export function BrandLogo({ size = 'md', showWordmark = true, className = '' }: BrandLogoProps) {
   return (
     <span className={`inline-flex items-center gap-2.5 shrink-0 ${className}`}>
       <span
-        className={`relative overflow-hidden bg-[#0F121E] border border-[#232D45]/80 shrink-0 ${SIZE_CLASSES[size]}`}
+        className={`relative overflow-hidden bg-[#0F121E] shrink-0 ${SIZE_CLASSES[size]}`}
       >
         <img
           src={OFFICIAL_LOGO_PATH}

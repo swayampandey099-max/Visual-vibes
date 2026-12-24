@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { signInWithPopup } from 'firebase/auth';
+import { signInWithPopup, signInWithRedirect } from 'firebase/auth';
 import { ArrowLeft, Info, Lock, ShieldCheck } from 'lucide-react';
 import { auth, googleProvider } from '../lib/firebase';
 import { BrandLogo } from './BrandLogo';
@@ -23,12 +23,31 @@ export function AuthView({ initialMode = 'signin', onBack, onSuccess }: AuthView
       onSuccess();
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/popup-closed-by-user') {
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch {
+          setError('Sign-in was blocked by your browser. Please allow popups and try again.');
+        }
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         setError('Sign-in window was closed before completing authentication.');
-      } else if (code === 'auth/popup-blocked') {
-        setError('Browser blocked the sign-in popup. Please allow popups for this site and try again.');
+      } else if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        setError(
+          `This domain (${host}) is not authorized for sign-in yet. Add it under Firebase Console → Authentication → Settings → Authorized domains.`
+        );
+      } else if (code === 'auth/operation-not-allowed') {
+        setError(
+          'Google Sign-In is disabled in Firebase Console. Enable Google under Authentication → Sign-in method.'
+        );
+      } else if (code === 'auth/network-request-failed') {
+        setError('Network error while contacting Google Sign-In. Please check your connection and try again.');
       } else {
-        setError('Unable to sign in right now. Please try again.');
+        setError(`Unable to sign in right now (${code || 'unknown error'}). Please try again.`);
       }
     } finally {
       setLoading(false);
