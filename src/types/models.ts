@@ -251,6 +251,7 @@ export interface DirectMessageItem {
 export type AppView =
   | 'overview'
   | 'feed'
+  | 'profile'
   | 'messages'
   | 'files'
   | 'recent'

@@ -323,6 +323,35 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["senderId", "senderDisplayName", "body", "createdAt"]
+    },
+    "SharedMedia": {
+      "title": "SharedMedia",
+      "description": "Cloud-synced media manifest enabling cross-user feed and device playback when dedicated object server storage is unavailable.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mimeType": { "type": "string", "maxLength": 100 },
+        "mediaType": { "type": "string", "enum": ["image", "video", "audio", "pdf"] },
+        "sizeBytes": { "type": "number" },
+        "chunkCount": { "type": "number" },
+        "isPublicFeed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "fileId", "mimeType", "mediaType", "sizeBytes", "chunkCount", "isPublicFeed", "createdAt", "updatedAt"]
+    },
+    "SharedMediaChunk": {
+      "title": "SharedMediaChunk",
+      "description": "Ordered base64 media chunk belonging to a SharedMedia manifest.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "index": { "type": "number" },
+        "data": { "type": "string", "maxLength": 750000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "index", "data", "createdAt"]
     }
   },
   "firestore": {
@@ -344,6 +373,8 @@
     "/feedPosts/{postId}/comments/{commentId}": { "schema": { "$ref": "#/entities/FeedComment" }, "description": "Comments on a feed post." },
     "/feedPosts/{postId}/saves/{userId}": { "schema": { "$ref": "#/entities/FeedSave" }, "description": "Per-user bookmarks on a feed post." },
     "/conversations/{conversationId}": { "schema": { "$ref": "#/entities/DirectConversation" }, "description": "Private 1-to-1 direct message conversations." },
-    "/conversations/{conversationId}/messages/{messageId}": { "schema": { "$ref": "#/entities/DirectMessage" }, "description": "Private messages within a conversation." }
+    "/conversations/{conversationId}/messages/{messageId}": { "schema": { "$ref": "#/entities/DirectMessage" }, "description": "Private messages within a conversation." },
+    "/sharedMedia/{fileId}": { "schema": { "$ref": "#/entities/SharedMedia" }, "description": "Cloud-synced media manifest for cross-user streaming." },
+    "/sharedMedia/{fileId}/chunks/{chunkId}": { "schema": { "$ref": "#/entities/SharedMediaChunk" }, "description": "Ordered media chunks for cross-user streaming." }
   }
 }

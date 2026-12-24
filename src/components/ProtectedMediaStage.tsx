@@ -97,68 +97,91 @@ export function ProtectedMediaStage({
     setImageReady(false);
     setImageError('');
 
-    fetch(src, { signal: controller.signal, credentials: 'same-origin' })
-      .then((res) => {
+    const drawToCanvas = (img: HTMLImageElement) => {
+      if (!active || !canvasRef.current) return;
+      const canvas = canvasRef.current;
+      const maxEdge = compact ? 1080 : 1800;
+      const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const w = Math.max(1, Math.round((img.naturalWidth || 800) * scale));
+      const h = Math.max(1, Math.round((img.naturalHeight || 600) * scale));
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        setImageError('Canvas rendering unavailable.');
+        return;
+      }
+      ctx.drawImage(img, 0, 0, w, h);
+
+      // Subtle repeating diagonal viewer watermark
+      const label = `VISUAL VIBES · ${watermarkLabel}`.slice(0, 64);
+      const fontSize = Math.max(13, Math.round(Math.min(w, h) * 0.026));
+      ctx.save();
+      ctx.font = `600 ${fontSize}px "DM Sans", system-ui, sans-serif`;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.17)';
+      ctx.strokeStyle = 'rgba(11, 14, 23, 0.18)';
+      ctx.lineWidth = Math.max(1, Math.round(fontSize * 0.08));
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const angle = (-24 * Math.PI) / 180;
+      const stepX = Math.max(240, Math.round(label.length * fontSize * 0.85));
+      const stepY = Math.max(150, Math.round(fontSize * 5.2));
+
+      ctx.translate(w / 2, h / 2);
+      ctx.rotate(angle);
+      for (let y = -h * 1.1; y <= h * 1.1; y += stepY) {
+        for (let x = -w * 1.1; x <= w * 1.1; x += stepX) {
+          ctx.strokeText(label, x, y);
+          ctx.fillText(label, x, y);
+        }
+      }
+      ctx.restore();
+      setImageReady(true);
+    };
+
+    if (src.startsWith('blob:') || src.startsWith('data:')) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => drawToCanvas(img);
+      img.onerror = () => {
+        if (active) setImageError('Could not render protected image.');
+      };
+      img.src = src;
+      return () => {
+        active = false;
+      };
+    }
+
+    const loadRemote = async (attempt = 0) => {
+      try {
+        const res = await fetch(src, { signal: controller.signal, credentials: 'same-origin' });
         if (!res.ok) throw new Error('Protected image stream expired or unavailable.');
-        return res.blob();
-      })
-      .then((blob) => {
+        const blob = await res.blob();
         if (!active) return;
         const tempUrl = URL.createObjectURL(blob);
         const img = new Image();
         img.decoding = 'async';
         img.onload = () => {
           URL.revokeObjectURL(tempUrl);
-          if (!active || !canvasRef.current) return;
-          const canvas = canvasRef.current;
-          const maxEdge = compact ? 1080 : 1800;
-          const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
-          const w = Math.max(1, Math.round((img.naturalWidth || 800) * scale));
-          const h = Math.max(1, Math.round((img.naturalHeight || 600) * scale));
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) {
-            setImageError('Canvas rendering unavailable.');
-            return;
-          }
-          ctx.drawImage(img, 0, 0, w, h);
-
-          // Subtle repeating diagonal viewer watermark
-          const label = `VISUAL VIBES · ${watermarkLabel}`.slice(0, 64);
-          const fontSize = Math.max(13, Math.round(Math.min(w, h) * 0.026));
-          ctx.save();
-          ctx.font = `600 ${fontSize}px "DM Sans", system-ui, sans-serif`;
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.17)';
-          ctx.strokeStyle = 'rgba(11, 14, 23, 0.18)';
-          ctx.lineWidth = Math.max(1, Math.round(fontSize * 0.08));
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          const angle = (-24 * Math.PI) / 180;
-          const stepX = Math.max(240, Math.round(label.length * fontSize * 0.85));
-          const stepY = Math.max(150, Math.round(fontSize * 5.2));
-
-          ctx.translate(w / 2, h / 2);
-          ctx.rotate(angle);
-          for (let y = -h * 1.1; y <= h * 1.1; y += stepY) {
-            for (let x = -w * 1.1; x <= w * 1.1; x += stepX) {
-              ctx.strokeText(label, x, y);
-              ctx.fillText(label, x, y);
-            }
-          }
-          ctx.restore();
-          setImageReady(true);
+          drawToCanvas(img);
         };
         img.onerror = () => {
           URL.revokeObjectURL(tempUrl);
           if (active) setImageError('Could not render protected image.');
         };
         img.src = tempUrl;
-      })
-      .catch((err) => {
-        if (!active || err?.name === 'AbortError') return;
+      } catch (err) {
+        if (!active || (err as { name?: string })?.name === 'AbortError') return;
+        if (attempt < 1) {
+          await new Promise((r) => setTimeout(r, 350));
+          if (active) void loadRemote(attempt + 1);
+          return;
+        }
         setImageError(err instanceof Error ? err.message : 'Unable to load image.');
-      });
+      }
+    };
+
+    void loadRemote(0);
 
     return () => {
       active = false;

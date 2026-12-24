@@ -1,5 +1,6 @@
 import { auth } from './firebase';
 import {
+  cacheRemoteLocalObject,
   deleteLocalObjectByFileId,
   getLocalObjectByFileId,
   getLocalObjectByPostId,
@@ -9,10 +10,51 @@ import {
   unlinkLocalPost,
   type StoredLocalObject,
 } from './localObjectStore';
+import {
+  ensureFeedMediaInCloud,
+  fetchCloudMediaBlob,
+  syncMediaBlobToCloud,
+} from './cloudMediaSync';
+import { deleteCloudSharedMedia } from './firestoreService';
 import type { MediaCategory } from '../shared/mediaConfig';
 
 let backendAvailableCache: boolean | null = null;
+let backendCheckedAt = 0;
 let backendProbePromise: Promise<boolean> | null = null;
+const pendingCloudFetchMap = new Map<string, Promise<StoredLocalObject | null>>();
+
+async function resolveFromLocalOrCloud(
+  fileId: string,
+  postId?: string
+): Promise<StoredLocalObject | null> {
+  if (postId) {
+    const byPost = await getLocalObjectByPostId(postId);
+    if (byPost) return byPost;
+  }
+  const byFile = await getLocalObjectByFileId(fileId);
+  if (byFile) return byFile;
+
+  const existingPromise = pendingCloudFetchMap.get(fileId);
+  if (existingPromise) return existingPromise;
+
+  const promise = (async () => {
+    try {
+      const remote = await fetchCloudMediaBlob(fileId);
+      if (!remote) return null;
+      return await cacheRemoteLocalObject({
+        fileId,
+        mimeType: remote.mimeType,
+        mediaType: remote.mediaType,
+        blob: remote.blob,
+      });
+    } finally {
+      pendingCloudFetchMap.delete(fileId);
+    }
+  })();
+
+  pendingCloudFetchMap.set(fileId, promise);
+  return promise;
+}
 
 function isMissingBackendResponse(res: Response, bodyText: string): boolean {
   if (res.status !== 404) return false;
@@ -30,7 +72,12 @@ function isMissingBackendResponse(res: Response, bodyText: string): boolean {
 }
 
 export async function probeBackendHealth(force = false): Promise<boolean> {
-  if (!force && backendAvailableCache !== null) {
+  const retryFalseAfterMs = 15_000;
+  if (
+    !force &&
+    backendAvailableCache !== null &&
+    (backendAvailableCache === true || Date.now() - backendCheckedAt < retryFalseAfterMs)
+  ) {
     return backendAvailableCache;
   }
   if (!force && backendProbePromise) {
@@ -48,19 +95,23 @@ export async function probeBackendHealth(force = false): Promise<boolean> {
       });
       if (!res.ok) {
         backendAvailableCache = false;
+        backendCheckedAt = Date.now();
         return false;
       }
       const text = await res.text();
       try {
         const json = JSON.parse(text) as { ok?: unknown };
         backendAvailableCache = json?.ok === true;
+        backendCheckedAt = Date.now();
         return backendAvailableCache;
       } catch {
         backendAvailableCache = false;
+        backendCheckedAt = Date.now();
         return false;
       }
     } catch {
       backendAvailableCache = false;
+      backendCheckedAt = Date.now();
       return false;
     } finally {
       window.clearTimeout(timer);
@@ -183,11 +234,23 @@ export async function uploadFileChunked(params: {
 
   const hasBackend = await probeBackendHealth();
   if (!hasBackend) {
-    return saveLocalMediaUpload({
+    const saved = await saveLocalMediaUpload({
       file,
       signal,
       onProgress: (bytesUploaded, status) => onProgress(bytesUploaded, status, 1),
     });
+    const uid = auth.currentUser?.uid || '';
+    if (uid) {
+      void syncMediaBlobToCloud({
+        fileId: saved.fileId,
+        ownerId: uid,
+        blob: file,
+        mimeType: saved.mimeType,
+        mediaType: saved.mediaType,
+        isPublicFeed: false,
+      }).catch(() => undefined);
+    }
+    return saved;
   }
 
   let uploadId = resumeState?.uploadId || '';
@@ -210,11 +273,24 @@ export async function uploadFileChunked(params: {
     const initText = await initRes.text();
     if (isMissingBackendResponse(initRes, initText)) {
       backendAvailableCache = false;
-      return saveLocalMediaUpload({
+      backendCheckedAt = Date.now();
+      const saved = await saveLocalMediaUpload({
         file,
         signal,
         onProgress: (bytesUploaded, status) => onProgress(bytesUploaded, status, 1),
       });
+      const uid = auth.currentUser?.uid || '';
+      if (uid) {
+        void syncMediaBlobToCloud({
+          fileId: saved.fileId,
+          ownerId: uid,
+          blob: file,
+          mimeType: saved.mimeType,
+          mediaType: saved.mediaType,
+          isPublicFeed: false,
+        }).catch(() => undefined);
+      }
+      return saved;
     }
 
     const initData = parseApiText<{
@@ -281,10 +357,22 @@ export async function uploadFileChunked(params: {
       body: JSON.stringify({}),
       signal,
     });
-    return await readApiJson<CompletedUploadResponse>(
+    const completeData = await readApiJson<CompletedUploadResponse>(
       completeRes,
       'File failed server verification.'
     );
+    const uid = auth.currentUser?.uid || '';
+    if (uid && completeData.mediaType === 'image') {
+      void syncMediaBlobToCloud({
+        fileId: completeData.fileId,
+        ownerId: uid,
+        blob: file,
+        mimeType: completeData.mimeType,
+        mediaType: completeData.mediaType,
+        isPublicFeed: false,
+      }).catch(() => undefined);
+    }
+    return completeData;
   } catch (err) {
     if (err instanceof UploadPausedError) {
       throw err;
@@ -328,12 +416,12 @@ export async function requestSignedMediaUrl(
 }> {
   const hasBackend = await probeBackendHealth();
   if (!hasBackend) {
-    const localObj = await getLocalObjectByFileId(fileId);
-    if (localObj) {
-      return buildLocalStreamResponse(localObj, download, protectedView);
+    const localOrCloud = await resolveFromLocalOrCloud(fileId);
+    if (localOrCloud) {
+      return buildLocalStreamResponse(localOrCloud, download, protectedView);
     }
     throw new Error(
-      'This file is stored on the cloud server or another device. Open the live Workspace URL or Publish the app to stream it.'
+      'This file could not be loaded on this device yet. Try refreshing in a moment.'
     );
   }
 
@@ -344,9 +432,9 @@ export async function requestSignedMediaUrl(
   });
 
   if (res.status === 404) {
-    const localObj = await getLocalObjectByFileId(fileId);
-    if (localObj) {
-      return buildLocalStreamResponse(localObj, download, protectedView);
+    const localOrCloud = await resolveFromLocalOrCloud(fileId);
+    if (localOrCloud) {
+      return buildLocalStreamResponse(localOrCloud, download, protectedView);
     }
   }
 
@@ -355,6 +443,7 @@ export async function requestSignedMediaUrl(
 
 export async function deleteServerMediaBinary(fileId: string): Promise<void> {
   await deleteLocalObjectByFileId(fileId);
+  await deleteCloudSharedMedia(fileId).catch(() => undefined);
   const hasBackend = await probeBackendHealth();
   if (!hasBackend) return;
 
@@ -365,6 +454,7 @@ export async function deleteServerMediaBinary(fileId: string): Promise<void> {
   const text = await res.text();
   if (isMissingBackendResponse(res, text)) {
     backendAvailableCache = false;
+    backendCheckedAt = Date.now();
     return;
   }
   if (!res.ok) {
@@ -565,9 +655,25 @@ export async function publishToServerFeed(postId: string, fileId: string): Promi
   if (!hasBackend) {
     const localObj = await getLocalObjectByFileId(fileId);
     if (!localObj) {
-      throw new Error('Media binary not found on this device. Upload this file again or open the live workspace.');
+      const synced = await ensureFeedMediaInCloud({ fileId, ownerId: ownerUid });
+      if (!synced) {
+        throw new Error('Media binary not found on this device. Upload this file again before sharing.');
+      }
+      return;
     }
     await linkLocalPostToFile(postId, fileId, ownerUid);
+    const synced = await ensureFeedMediaInCloud({
+      fileId,
+      ownerId: ownerUid,
+      localBlob: localObj.blob,
+      mimeType: localObj.mimeType,
+      mediaType: localObj.mediaType,
+    });
+    if (!synced) {
+      throw new Error(
+        'This file is too large for browser-only cloud sharing (max 14 MB for video/audio/PDF without the media server). Please upload a smaller clip or image.'
+      );
+    }
     return;
   }
 
@@ -581,11 +687,56 @@ export async function publishToServerFeed(postId: string, fileId: string): Promi
     const localObj = await getLocalObjectByFileId(fileId);
     if (localObj) {
       await linkLocalPostToFile(postId, fileId, ownerUid);
-      return;
+      const synced = await ensureFeedMediaInCloud({
+        fileId,
+        ownerId: ownerUid,
+        localBlob: localObj.blob,
+        mimeType: localObj.mimeType,
+        mediaType: localObj.mediaType,
+      });
+      if (synced) return;
     }
   }
 
   await readApiJson(res, 'Could not publish media to feed.');
+
+  // Also ensure cloud copy exists so viewers on static shared previews can see posts seamlessly
+  if (ownerUid) {
+    const localObj = await getLocalObjectByFileId(fileId);
+    if (localObj) {
+      void ensureFeedMediaInCloud({
+        fileId,
+        ownerId: ownerUid,
+        localBlob: localObj.blob,
+        mimeType: localObj.mimeType,
+        mediaType: localObj.mediaType,
+      }).catch(() => undefined);
+    } else {
+      void (async () => {
+        const alreadyCloud = await ensureFeedMediaInCloud({ fileId, ownerId: ownerUid });
+        if (alreadyCloud) return;
+        const signed = await requestSignedMediaUrl(fileId, false, false).catch(() => null);
+        if (!signed || signed.sizeBytes > 14 * 1024 * 1024) return;
+        const blobRes = await fetch(signed.url, { credentials: 'same-origin' });
+        if (!blobRes.ok) return;
+        const blob = await blobRes.blob();
+        const cat: MediaCategory = signed.mimeType.startsWith('video/')
+          ? 'video'
+          : signed.mimeType.startsWith('audio/')
+          ? 'audio'
+          : signed.mimeType.includes('pdf')
+          ? 'pdf'
+          : 'image';
+        await ensureFeedMediaInCloud({
+          fileId,
+          ownerId: ownerUid,
+          localBlob: blob,
+          mimeType: signed.mimeType,
+          mediaType: cat,
+        });
+      })().catch(() => undefined);
+    }
+  }
 }
 
 export async function deleteServerFeedPost(postId: string): Promise<void> {
@@ -600,6 +751,7 @@ export async function deleteServerFeedPost(postId: string): Promise<void> {
   const text = await res.text();
   if (isMissingBackendResponse(res, text)) {
     backendAvailableCache = false;
+    backendCheckedAt = Date.now();
     return;
   }
   if (!res.ok) {
@@ -618,52 +770,67 @@ export async function requestFeedStreamUrl(
   mimeType: string;
   sizeBytes: number;
 }> {
-  const resolveLocal = async () => {
-    const byPost = await getLocalObjectByPostId(postId);
-    if (byPost) return byPost;
-    if (fileId) return getLocalObjectByFileId(fileId);
-    return null;
+  const resolveAny = async () => {
+    if (fileId) {
+      return resolveFromLocalOrCloud(fileId, postId);
+    }
+    return getLocalObjectByPostId(postId);
   };
 
   const hasBackend = await probeBackendHealth();
   if (!hasBackend) {
-    const localObj = await resolveLocal();
-    if (localObj) {
+    const obj = await resolveAny();
+    if (obj) {
       return {
-        url: getOrCreateLocalBlobUrl(localObj),
+        url: getOrCreateLocalBlobUrl(obj),
         expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
         allowDownload: false,
         protectedView: true,
-        mimeType: localObj.mimeType,
-        sizeBytes: localObj.sizeBytes,
+        mimeType: obj.mimeType,
+        sizeBytes: obj.sizeBytes,
       };
     }
-    throw new Error(
-      'This post was uploaded on the server or another device. Open the live Workspace URL or Publish the app to stream it.'
-    );
+    throw new Error('Preview is temporarily unavailable for this post.');
   }
 
-  const res = await fetch(`/api/feed/${encodeURIComponent(postId)}/stream-url`, {
-    method: 'POST',
-    headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({}),
-  });
+  try {
+    const res = await fetch(`/api/feed/${encodeURIComponent(postId)}/stream-url`, {
+      method: 'POST',
+      headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ fileId }),
+    });
 
-  if (res.status === 404) {
-    const localObj = await resolveLocal();
-    if (localObj) {
+    if (res.ok) {
+      return readApiJson(res, 'Unable to stream feed media.');
+    }
+
+    const obj = await resolveAny();
+    if (obj) {
       return {
-        url: getOrCreateLocalBlobUrl(localObj),
+        url: getOrCreateLocalBlobUrl(obj),
         expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
         allowDownload: false,
         protectedView: true,
-        mimeType: localObj.mimeType,
-        sizeBytes: localObj.sizeBytes,
+        mimeType: obj.mimeType,
+        sizeBytes: obj.sizeBytes,
       };
     }
-  }
 
-  return readApiJson(res, 'Unable to stream feed media.');
+    return readApiJson(res, 'Unable to stream feed media.');
+  } catch (err) {
+    const obj = await resolveAny();
+    if (obj) {
+      return {
+        url: getOrCreateLocalBlobUrl(obj),
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+        allowDownload: false,
+        protectedView: true,
+        mimeType: obj.mimeType,
+        sizeBytes: obj.sizeBytes,
+      };
+    }
+    throw err;
+  }
 }
 
 export interface BackupSnapshotSummary {

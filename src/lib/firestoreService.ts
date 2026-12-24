@@ -1193,3 +1193,146 @@ export async function deleteUserAccountDocs(uid: string): Promise<void> {
   await deleteDoc(doc(db, 'publicProfiles', uid)).catch(() => undefined);
   await deleteDoc(doc(db, 'users', uid)).catch(() => undefined);
 }
+
+// ---------------------------------------------------------------------------
+// Cloud-Synced Shared Media (Cross-user / cross-device fallback streaming)
+// ---------------------------------------------------------------------------
+const CLOUD_CHUNK_CHARS = 480_000; // ~360 KB raw per chunk doc, safely < 1 MiB doc cap
+const MAX_CLOUD_CHUNKS = 64;
+
+function uint8ToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + step));
+  }
+  return btoa(binary);
+}
+
+function base64ToUint8(b64: string): Uint8Array {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+export async function saveCloudSharedMedia(input: {
+  fileId: string;
+  ownerId: string;
+  mimeType: string;
+  mediaType: MediaCategory;
+  bytes: Uint8Array;
+  isPublicFeed: boolean;
+}): Promise<void> {
+  if (!isValidStableId(input.fileId) || !isValidStableId(input.ownerId)) {
+    throw new Error('Invalid media identifier.');
+  }
+  const base64 = uint8ToBase64(input.bytes);
+  const chunks: string[] = [];
+  for (let i = 0; i < base64.length; i += CLOUD_CHUNK_CHARS) {
+    chunks.push(base64.slice(i, i + CLOUD_CHUNK_CHARS));
+  }
+  if (chunks.length === 0 || chunks.length > MAX_CLOUD_CHUNKS || input.bytes.byteLength > 16 * 1024 * 1024) {
+    throw new Error('Media exceeds cloud preview size limit.');
+  }
+
+  const manifestRef = doc(db, 'sharedMedia', input.fileId);
+  try {
+    const batch = writeBatch(db);
+    batch.set(manifestRef, {
+      ownerId: input.ownerId,
+      fileId: input.fileId,
+      mimeType: input.mimeType.slice(0, 100),
+      mediaType: input.mediaType,
+      sizeBytes: input.bytes.byteLength,
+      chunkCount: chunks.length,
+      isPublicFeed: input.isPublicFeed,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    chunks.forEach((chunkData, index) => {
+      const chunkId = `chk_${String(index).padStart(4, '0')}`;
+      const chunkRef = doc(db, 'sharedMedia', input.fileId, 'chunks', chunkId);
+      batch.set(chunkRef, {
+        ownerId: input.ownerId,
+        index,
+        data: chunkData,
+        createdAt: serverTimestamp(),
+      });
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `sharedMedia/${input.fileId}`);
+  }
+}
+
+export async function markCloudSharedMediaPublic(fileId: string): Promise<boolean> {
+  if (!isValidStableId(fileId)) return false;
+  try {
+    const manifestRef = doc(db, 'sharedMedia', fileId);
+    const snap = await getDoc(manifestRef);
+    if (!snap.exists()) return false;
+    if (snap.data()?.isPublicFeed === true) return true;
+    await updateDoc(manifestRef, {
+      isPublicFeed: true,
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function loadCloudSharedMediaBlob(
+  fileId: string
+): Promise<{ blob: Blob; mimeType: string; mediaType: MediaCategory; sizeBytes: number } | null> {
+  if (!isValidStableId(fileId)) return null;
+  try {
+    const manifestRef = doc(db, 'sharedMedia', fileId);
+    const manifestSnap = await getDoc(manifestRef);
+    if (!manifestSnap.exists()) return null;
+    const manifest = manifestSnap.data() as {
+      mimeType: string;
+      mediaType: MediaCategory;
+      sizeBytes: number;
+      chunkCount: number;
+    };
+    const chunksSnap = await getDocs(
+      query(collection(db, 'sharedMedia', fileId, 'chunks'), limit(MAX_CLOUD_CHUNKS))
+    );
+    if (chunksSnap.empty) return null;
+    const ordered = chunksSnap.docs
+      .map((d) => d.data() as { index: number; data: string })
+      .sort((a, b) => a.index - b.index);
+    const fullB64 = ordered.map((c) => c.data).join('');
+    const bytes = base64ToUint8(fullB64);
+    const blob = new Blob([bytes.buffer as ArrayBuffer], {
+      type: manifest.mimeType || 'application/octet-stream',
+    });
+    return {
+      blob,
+      mimeType: manifest.mimeType || 'application/octet-stream',
+      mediaType: manifest.mediaType || 'image',
+      sizeBytes: blob.size || manifest.sizeBytes,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteCloudSharedMedia(fileId: string): Promise<void> {
+  if (!isValidStableId(fileId)) return;
+  try {
+    const manifestRef = doc(db, 'sharedMedia', fileId);
+    const chunksSnap = await getDocs(query(collection(db, 'sharedMedia', fileId, 'chunks'), limit(MAX_CLOUD_CHUNKS)));
+    const batch = writeBatch(db);
+    chunksSnap.docs.forEach((d) => batch.delete(d.ref));
+    batch.delete(manifestRef);
+    await batch.commit();
+  } catch {
+    // Non-fatal cleanup if manifest does not exist
+  }
+}
+

@@ -283,6 +283,25 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidSharedMedia(data, fileId) {
+      return data.ownerId is string && isValidId(data.ownerId)
+        && data.fileId is string && data.fileId == fileId && isValidId(data.fileId)
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 100
+        && data.mediaType in ['image', 'video', 'audio', 'pdf']
+        && data.sizeBytes is number && data.sizeBytes > 0 && data.sizeBytes <= 16777216
+        && data.chunkCount is number && data.chunkCount >= 1 && data.chunkCount <= 64
+        && data.isPublicFeed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSharedMediaChunk(data) {
+      return data.ownerId is string && isValidId(data.ownerId)
+        && data.index is number && data.index >= 0 && data.index < 64
+        && data.data is string && data.data.size() >= 1 && data.data.size() <= 750000
+        && data.createdAt is timestamp;
+    }
+
     // ------------------------------------------------------------------
     // /users/{userId} — PII strictly isolated to owner or admin
     // ------------------------------------------------------------------
@@ -726,6 +745,63 @@ service cloud.firestore {
         allow delete: if isVerified() && isValidId(conversationId) && isValidId(messageId)
           && isOwner(existing().senderId)
           && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds;
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // /sharedMedia/{fileId} — Cloud-synced media manifests & chunks
+    // ------------------------------------------------------------------
+    match /sharedMedia/{fileId} {
+      allow get: if isValidId(fileId) && isSignedIn()
+        && (existing().isPublicFeed == true || isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn()
+        && (existing().isPublicFeed == true || existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified() && isValidId(fileId)
+        && isValidSharedMedia(incoming(), fileId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().keys().hasAll(['ownerId', 'fileId', 'mimeType', 'mediaType', 'sizeBytes', 'chunkCount', 'isPublicFeed', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'fileId', 'mimeType', 'mediaType', 'sizeBytes', 'chunkCount', 'isPublicFeed', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified() && isValidId(fileId)
+        && isValidSharedMedia(incoming(), fileId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().fileId == existing().fileId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().ownerId) || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['mimeType', 'mediaType', 'sizeBytes', 'chunkCount', 'isPublicFeed', 'updatedAt']);
+
+      allow delete: if isVerified() && isValidId(fileId)
+        && (isOwner(existing().ownerId) || isAdmin());
+
+      match /chunks/{chunkId} {
+        allow get: if isValidId(fileId) && isValidId(chunkId) && isSignedIn()
+          && (
+            get(/databases/$(database)/documents/sharedMedia/$(fileId)).data.isPublicFeed == true
+            || get(/databases/$(database)/documents/sharedMedia/$(fileId)).data.ownerId == request.auth.uid
+            || isAdmin()
+          );
+        allow list: if isSignedIn()
+          && (
+            get(/databases/$(database)/documents/sharedMedia/$(fileId)).data.isPublicFeed == true
+            || get(/databases/$(database)/documents/sharedMedia/$(fileId)).data.ownerId == request.auth.uid
+            || isAdmin()
+          );
+
+        allow create: if isVerified() && isValidId(fileId) && isValidId(chunkId)
+          && isValidSharedMediaChunk(incoming())
+          && incoming().ownerId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/sharedMedia/$(fileId)).data.ownerId == request.auth.uid
+          && incoming().keys().hasAll(['ownerId', 'index', 'data', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'index', 'data', 'createdAt'])
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(fileId) && isValidId(chunkId)
+          && (isOwner(existing().ownerId) || isAdmin());
       }
     }
   }

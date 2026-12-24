@@ -18,6 +18,7 @@ import {
   Trash2,
   Undo2,
   UploadCloud,
+  User as UserIcon,
   X,
 } from 'lucide-react';
 import {
@@ -99,6 +100,9 @@ const FeedView = lazy(() =>
 const MessagesView = lazy(() =>
   import('./components/MessagesView').then((m) => ({ default: m.MessagesView }))
 );
+const ProfileView = lazy(() =>
+  import('./components/ProfileView').then((m) => ({ default: m.ProfileView }))
+);
 const HelpSupportView = lazy(() =>
   import('./components/HelpSupportView').then((m) => ({ default: m.HelpSupportView }))
 );
@@ -112,6 +116,77 @@ const UploadManagerPanel = lazy(() =>
   import('./components/UploadManagerPanel').then((m) => ({ default: m.UploadManagerPanel }))
 );
 
+const ACTIVE_VIEW_STORAGE_KEY = 'vv_active_view';
+const VALID_VIEWS: AppView[] = [
+  'overview',
+  'feed',
+  'profile',
+  'messages',
+  'files',
+  'recent',
+  'shared',
+  'favourites',
+  'trash',
+  'uploads',
+  'settings',
+  'help',
+  'admin',
+];
+
+function getInitialActiveView(): AppView {
+  try {
+    const saved = localStorage.getItem(ACTIVE_VIEW_STORAGE_KEY) as AppView | null;
+    if (saved && VALID_VIEWS.includes(saved)) return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'overview';
+}
+
+function readCachedProfile(uid: string): UserProfile | null {
+  try {
+    const raw = localStorage.getItem(`vv_profile_${uid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as UserProfile;
+    return parsed && parsed.uid === uid ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedProfile(profile: UserProfile): void {
+  try {
+    const safeSnapshot: UserProfile = {
+      uid: profile.uid,
+      email: profile.email,
+      displayName: profile.displayName,
+      handle: profile.handle,
+      photoURL: profile.photoURL,
+      role: profile.role,
+      status: profile.status,
+      storageQuotaBytes: profile.storageQuotaBytes,
+      storageUsedBytes: profile.storageUsedBytes,
+      theme: 'light',
+      twoFactorEnabled: profile.twoFactorEnabled,
+      notificationPrefs: profile.notificationPrefs,
+    };
+    localStorage.setItem(`vv_profile_${profile.uid}`, JSON.stringify(safeSnapshot));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearCachedSessionStorage(uid?: string | null): void {
+  try {
+    localStorage.removeItem(ACTIVE_VIEW_STORAGE_KEY);
+    if (uid) {
+      localStorage.removeItem(`vv_profile_${uid}`);
+    }
+  } catch {
+    // ignore
+  }
+}
+
 function getShareTokenFromPath(): string | null {
   const match = window.location.pathname.match(/^\/share\/([a-zA-Z0-9_-]+)$/);
   return match ? match[1] : null;
@@ -124,8 +199,9 @@ function WorkspaceApp() {
   const [authReady, setAuthReady] = useState(false);
   const [authUser, setAuthUser] = useState<FirebaseAuthUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [profileError, setProfileError] = useState('');
 
-  const [activeView, setActiveView] = useState<AppView>('overview');
+  const [activeView, setActiveView] = useState<AppView>(getInitialActiveView);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
 
@@ -154,6 +230,7 @@ function WorkspaceApp() {
   } | null>(null);
   const [shareModalFile, setShareModalFile] = useState<MediaFileItem | null>(null);
   const [feedPreselectFileId, setFeedPreselectFileId] = useState<string | null>(null);
+  const [viewingProfileCreator, setViewingProfileCreator] = useState<PublicProfileItem | null>(null);
   const [conversations, setConversations] = useState<DirectConversationItem[]>([]);
   const [dmRecipient, setDmRecipient] = useState<PublicProfileItem | null>(null);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
@@ -204,53 +281,102 @@ function WorkspaceApp() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  // Auth listener (+ resolve any redirect sign-in fallback)
+  // Persist current view across reloads while signed in
   useEffect(() => {
+    if (!authUser) return;
+    try {
+      localStorage.setItem(ACTIVE_VIEW_STORAGE_KEY, activeView);
+    } catch {
+      // ignore
+    }
+  }, [authUser, activeView]);
+
+  const hydrateUserProfile = useCallback(async (user: FirebaseAuthUser) => {
+    setProfileError('');
+    try {
+      const p = await ensureUserProfile(user);
+      setProfile(p);
+      writeCachedProfile(p);
+      setAuthScreen('none');
+      if (sessionRecordedRef.current !== user.uid) {
+        sessionRecordedRef.current = user.uid;
+        const sessId = await recordUserSession(user.uid).catch(() => null);
+        if (sessId) setCurrentSessionId(sessId);
+      }
+    } catch (err) {
+      const cached = readCachedProfile(user.uid);
+      if (cached) {
+        setProfile(cached);
+        setAuthScreen('none');
+        return;
+      }
+      console.error('Failed to load user profile:', err);
+      setProfileError(getReadableErrorMessage(err, 'Could not connect to your account profile.'));
+    }
+  }, []);
+
+  // Auth listener (+ resolve any redirect sign-in fallback and wait for persistent state)
+  useEffect(() => {
+    let active = true;
+    let unsub: (() => void) | undefined;
+
     void getRedirectResult(auth).catch((err) => {
       const readable = getReadableErrorMessage(err, 'Google Sign-In could not complete.');
       console.warn('Redirect sign-in check:', err?.code || err?.message);
       notify('Sign-in failed', 'error', readable);
     });
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      setAuthUser(user);
-      if (user) {
-        try {
-          const p = await ensureUserProfile(user);
-          setProfile(p);
-          setAuthScreen('none');
-          if (sessionRecordedRef.current !== user.uid) {
-            sessionRecordedRef.current = user.uid;
-            const sessId = await recordUserSession(user.uid);
-            setCurrentSessionId(sessId);
-          }
-        } catch (err) {
-          console.error('Failed to load user profile:', err);
-          notify('Could not initialize account profile', 'error', getReadableErrorMessage(err));
-        }
-      } else {
-        setProfile(null);
-        setFiles([]);
-        setFolders([]);
-        setSharedLinks([]);
-        setOutgoingShares([]);
-        setSharedWithMe([]);
-        setUploadJobs([]);
-        setNotifications([]);
-        setAuditLogs([]);
-        setSessions([]);
-        setConversations([]);
-        sessionRecordedRef.current = null;
+
+    const bootAuth = async () => {
+      try {
+        await auth.authStateReady();
+      } catch {
+        // Proceed with listener even if authStateReady rejects
       }
-      setAuthReady(true);
-    });
-    return unsub;
-  }, [notify]);
+      if (!active) return;
+
+      unsub = onAuthStateChanged(auth, async (user) => {
+        if (!active) return;
+        setAuthUser(user);
+        if (user) {
+          const cached = readCachedProfile(user.uid);
+          if (cached) {
+            setProfile((prev) => prev || cached);
+          }
+          await hydrateUserProfile(user);
+        } else {
+          setProfile(null);
+          setProfileError('');
+          setFiles([]);
+          setFolders([]);
+          setSharedLinks([]);
+          setOutgoingShares([]);
+          setSharedWithMe([]);
+          setUploadJobs([]);
+          setNotifications([]);
+          setAuditLogs([]);
+          setSessions([]);
+          setConversations([]);
+          setViewingProfileCreator(null);
+          sessionRecordedRef.current = null;
+        }
+        if (active) setAuthReady(true);
+      });
+    };
+
+    void bootAuth();
+
+    return () => {
+      active = false;
+      unsub?.();
+    };
+  }, [notify, hydrateUserProfile]);
 
   const refreshWorkspace = useCallback(async () => {
     if (!authUser || !profile) return;
     setDataLoading(true);
     try {
-      const [f, fld, lnk, out, inc, jobs, ntfs, logs, sess, cfg] = await Promise.all([
+      const [latestProfile, f, fld, lnk, out, inc, jobs, ntfs, logs, sess, cfg] = await Promise.all([
+        ensureUserProfile(authUser).catch(() => profile),
         listUserMediaFiles(authUser.uid),
         listFolders(authUser.uid),
         listMySharedLinks(authUser.uid),
@@ -262,6 +388,8 @@ function WorkspaceApp() {
         listUserSessions(authUser.uid),
         getPlatformSettings(),
       ]);
+      setProfile(latestProfile);
+      writeCachedProfile(latestProfile);
       filesRef.current = f;
       setFiles(f);
       setFolders(fld);
@@ -285,7 +413,7 @@ function WorkspaceApp() {
     if (authReady && authUser && profile && !shareToken) {
       void refreshWorkspace();
     }
-  }, [authReady, authUser, profile, shareToken, refreshWorkspace]);
+  }, [authReady, authUser, profile?.uid, shareToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Real-time direct message conversations subscription (for inbox & live unread badge)
   useEffect(() => {
@@ -556,15 +684,22 @@ function WorkspaceApp() {
     );
   }
 
+  async function handleSignOut() {
+    clearCachedSessionStorage(authUser?.uid);
+    setViewingProfileCreator(null);
+    setActiveView('overview');
+    await signOut(auth);
+  }
+
   if (!authReady) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] dark:bg-[#0B0E17]">
+      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC]">
         <BrandLogo size="lg" />
       </div>
     );
   }
 
-  if (!authUser || !profile) {
+  if (!authUser) {
     if (authScreen !== 'none') {
       return (
         <AuthView
@@ -582,19 +717,51 @@ function WorkspaceApp() {
     );
   }
 
+  if (!profile) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] p-6">
+        <div className="max-w-md w-full rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+          <BrandLogo size="md" showWordmark={false} className="mb-4" />
+          <h1 className="text-lg font-bold text-slate-900 mb-2">
+            {profileError ? 'Could not load your profile' : 'Restoring your session...'}
+          </h1>
+          <p className="text-xs text-slate-600 mb-6">
+            {profileError || 'Please wait while we reconnect your account.'}
+          </p>
+          <div className="flex items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => void hydrateUserProfile(authUser)}
+              className="px-4 py-2 text-xs font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="px-4 py-2 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg"
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // Account suspended gate
   if (profile.status === 'suspended') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] dark:bg-[#0B0E17] p-6">
-        <div className="max-w-md w-full rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-[#111624] p-8 text-center">
+      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] p-6">
+        <div className="max-w-md w-full rounded-2xl border border-rose-200 bg-white p-8 text-center">
           <BrandLogo size="md" showWordmark={false} className="mb-4" />
           <h1 className="text-xl font-bold mb-2">Account suspended</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mb-6">
+          <p className="text-sm text-slate-600 mb-6">
             This account has been suspended by a platform administrator. Contact support if you believe this is an error.
           </p>
           <button
             type="button"
-            onClick={() => signOut(auth)}
+            onClick={() => void handleSignOut()}
             className="px-5 py-2.5 text-sm font-medium text-white bg-slate-800 hover:bg-slate-900 rounded-lg"
           >
             Sign Out
@@ -655,7 +822,7 @@ function WorkspaceApp() {
       await deleteMediaFileDoc(f.id).catch(() => undefined);
     }
     await deleteUserAccountDocs(authUser.uid);
-    await signOut(auth);
+    await handleSignOut();
   }
 
   const unreadMessagesCount = conversations.reduce((sum, c) => {
@@ -666,6 +833,7 @@ function WorkspaceApp() {
   const navItems: { id: AppView; label: string; icon: typeof LayoutDashboard; badge?: number }[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'feed', label: 'Visual Feed', icon: Compass },
+    { id: 'profile', label: 'Profile', icon: UserIcon },
     { id: 'messages', label: 'Messages', icon: MessageSquare, badge: unreadMessagesCount },
     { id: 'files', label: 'My Files', icon: FolderOpen },
     { id: 'recent', label: 'Recent', icon: Clock },
@@ -682,8 +850,8 @@ function WorkspaceApp() {
     { id: 'overview', label: 'Home', icon: LayoutDashboard },
     { id: 'feed', label: 'Feed', icon: Compass },
     { id: 'uploads', label: 'Upload', icon: UploadCloud },
-    { id: 'files', label: 'Files', icon: FolderOpen },
     { id: 'messages', label: 'DMs', icon: MessageSquare, badge: unreadMessagesCount },
+    { id: 'profile', label: 'Profile', icon: UserIcon },
   ];
 
   const activeNavLabel = navItems.find((n) => n.id === activeView)?.label || 'Overview';
@@ -704,7 +872,10 @@ function WorkspaceApp() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveView(item.id)}
+                onClick={() => {
+                  if (item.id === 'profile') setViewingProfileCreator(null);
+                  setActiveView(item.id);
+                }}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
                   active
                     ? 'bg-[#0891B2]/10 text-[#0891B2] dark:text-[#22D3EE]'
@@ -742,8 +913,8 @@ function WorkspaceApp() {
           </div>
           <button
             type="button"
-            onClick={() => signOut(auth)}
-            className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-[#171E30] transition-colors"
+            onClick={() => void handleSignOut()}
+            className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-600 hover:text-rose-500 rounded-lg hover:bg-slate-100 transition-colors"
           >
             <LogOut className="h-3.5 w-3.5" />
             <span>Sign out</span>
@@ -776,6 +947,7 @@ function WorkspaceApp() {
                   key={item.id}
                   type="button"
                   onClick={() => {
+                    if (item.id === 'profile') setViewingProfileCreator(null);
                     setActiveView(item.id);
                     setMobileMenuOpen(false);
                   }}
@@ -798,7 +970,7 @@ function WorkspaceApp() {
             <div className="p-4 border-t border-slate-200 dark:border-[#232D45]">
               <button
                 type="button"
-                onClick={() => signOut(auth)}
+                onClick={() => void handleSignOut()}
                 className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-rose-500"
               >
                 <LogOut className="h-3.5 w-3.5" />
@@ -903,8 +1075,11 @@ function WorkspaceApp() {
 
             <button
               type="button"
-              onClick={() => setActiveView('settings')}
-              className="hidden sm:inline-flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#232D45] hover:bg-slate-50 dark:hover:bg-[#171E30]"
+              onClick={() => {
+                setViewingProfileCreator(null);
+                setActiveView('profile');
+              }}
+              className="hidden sm:inline-flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
             >
               {profile.photoURL ? (
                 <img
@@ -983,6 +1158,27 @@ function WorkspaceApp() {
                     setDmRecipient(creator);
                     setActiveView('messages');
                   }}
+                  onViewProfile={(creator) => {
+                    setViewingProfileCreator(creator.uid === profile.uid ? null : creator);
+                    setActiveView('profile');
+                  }}
+                  onWorkspaceRefresh={refreshWorkspace}
+                />
+              )}
+
+              {activeView === 'profile' && (
+                <ProfileView
+                  viewerProfile={profile}
+                  targetCreator={viewingProfileCreator}
+                  userFiles={files}
+                  onBackToOwnProfile={() => setViewingProfileCreator(null)}
+                  onOpenSettings={() => setActiveView('settings')}
+                  onOpenLibrary={() => setActiveView('files')}
+                  onMessageCreator={(creator) => {
+                    setDmRecipient(creator);
+                    setActiveView('messages');
+                  }}
+                  onWorkspaceRefresh={refreshWorkspace}
                 />
               )}
 
@@ -1161,7 +1357,10 @@ function WorkspaceApp() {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveView(tab.id)}
+                  onClick={() => {
+                    if (tab.id === 'profile') setViewingProfileCreator(null);
+                    setActiveView(tab.id);
+                  }}
                   className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
                     active
                       ? 'text-[#0891B2] dark:text-[#22D3EE]'
@@ -1219,7 +1418,10 @@ function WorkspaceApp() {
         folders={folders}
         isAdmin={isAdmin}
         onClose={() => setCommandOpen(false)}
-        onNavigate={(view) => setActiveView(view)}
+        onNavigate={(view) => {
+          if (view === 'profile') setViewingProfileCreator(null);
+          setActiveView(view);
+        }}
         onOpenFolder={(folderId) => {
           setCurrentFolderId(folderId);
           setActiveView('files');

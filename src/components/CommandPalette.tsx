@@ -19,6 +19,7 @@ import {
   Star,
   Trash2,
   UploadCloud,
+  User,
 } from 'lucide-react';
 import { formatBytes } from '../shared/mediaConfig';
 import type { AppView, FolderItem, MediaFileItem } from '../types/models';
@@ -82,6 +83,7 @@ export function CommandPalette({
     const nav: CommandItem[] = [
       { id: 'nav-overview', group: 'Navigation', label: 'Overview', meta: 'Dashboard', icon: LayoutDashboard, onRun: () => onNavigate('overview') },
       { id: 'nav-feed', group: 'Navigation', label: 'Visual Feed', meta: 'Protected showcase', icon: Compass, onRun: () => onNavigate('feed') },
+      { id: 'nav-profile', group: 'Navigation', label: 'Profile', meta: 'Your posts & bio', icon: User, onRun: () => onNavigate('profile') },
       { id: 'nav-messages', group: 'Navigation', label: 'Messages', meta: 'Direct messages & people', icon: MessageSquare, onRun: () => onNavigate('messages') },
       { id: 'nav-files', group: 'Navigation', label: 'My Files', meta: 'Media library', icon: FolderOpen, onRun: () => onNavigate('files') },
       { id: 'nav-recent', group: 'Navigation', label: 'Recent', meta: 'Recently opened', icon: Clock, onRun: () => onNavigate('recent') },

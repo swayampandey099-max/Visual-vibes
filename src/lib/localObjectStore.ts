@@ -239,6 +239,38 @@ export function getOrCreateLocalBlobUrl(record: StoredLocalObject): string {
   return url;
 }
 
+export async function cacheRemoteLocalObject(params: {
+  fileId: string;
+  ownerUid?: string;
+  fileName?: string;
+  mimeType: string;
+  mediaType: MediaCategory;
+  blob: Blob;
+}): Promise<StoredLocalObject> {
+  const record: StoredLocalObject = {
+    fileId: params.fileId,
+    storageKey: `remote_${params.fileId}`,
+    ownerUid: params.ownerUid || 'shared',
+    fileName: params.fileName || params.fileId,
+    originalName: params.fileName || params.fileId,
+    mimeType: params.mimeType,
+    extension: '',
+    mediaType: params.mediaType,
+    sizeBytes: params.blob.size,
+    sha256: '',
+    blob: params.blob,
+    createdAt: Date.now(),
+  };
+  try {
+    const db = await openStoreDb();
+    const tx = db.transaction([OBJECTS_STORE], 'readwrite');
+    await idbRequest(tx.objectStore(OBJECTS_STORE).put(record));
+  } catch {
+    // Even if IndexedDB quota rejects, still return in-memory record for URL creation
+  }
+  return record;
+}
+
 export async function deleteLocalObjectByFileId(fileId: string): Promise<void> {
   const cachedUrl = activeBlobUrls.get(fileId);
   if (cachedUrl) {

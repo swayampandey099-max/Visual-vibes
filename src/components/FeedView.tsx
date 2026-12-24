@@ -25,9 +25,12 @@ import {
   deleteServerFeedPost,
   publishToServerFeed,
   requestFeedStreamUrl,
+  uploadFileChunked,
 } from '../lib/apiClient';
 import {
   addPostComment,
+  adjustUserStorageUsed,
+  createAuditLog,
   createFeedPost,
   createReport,
   deleteFeedPostDoc,
@@ -38,10 +41,12 @@ import {
   listFeedPosts,
   listPostComments,
   makeSafeId,
+  recordUploadJob,
+  saveUploadedMediaFile,
   togglePostLike,
   togglePostSave,
 } from '../services/database';
-import { formatBytes, type MediaCategory } from '../shared/mediaConfig';
+import { ACCEPT_ATTRIBUTE, formatBytes, type MediaCategory } from '../shared/mediaConfig';
 import type {
   FeedCommentItem,
   FeedPostItem,
@@ -59,6 +64,8 @@ interface FeedViewProps {
   onClearPreselectedFile?: () => void;
   onOpenLibrary: () => void;
   onMessageCreator?: (creator: PublicProfileItem) => void;
+  onViewProfile?: (creator: PublicProfileItem) => void;
+  onWorkspaceRefresh?: () => Promise<void> | void;
 }
 
 interface PostEngagementState {
@@ -138,6 +145,31 @@ function ExploreGridTile({
     if (post.mediaType !== 'image' || !previewUrl) return;
     let active = true;
     const controller = new AbortController();
+
+    const drawTile = (img: HTMLImageElement) => {
+      if (!active || !canvasRef.current) return;
+      const canvas = canvasRef.current;
+      const size = 480;
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const scale = Math.max(size / (img.naturalWidth || size), size / (img.naturalHeight || size));
+      const dw = (img.naturalWidth || size) * scale;
+      const dh = (img.naturalHeight || size) * scale;
+      ctx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
+      setCanvasReady(true);
+    };
+
+    if (previewUrl.startsWith('blob:') || previewUrl.startsWith('data:')) {
+      const img = new Image();
+      img.onload = () => drawTile(img);
+      img.src = previewUrl;
+      return () => {
+        active = false;
+      };
+    }
+
     fetch(previewUrl, { signal: controller.signal, credentials: 'same-origin' })
       .then((res) => (res.ok ? res.blob() : Promise.reject(new Error('Preview failed'))))
       .then((blob) => {
@@ -146,18 +178,7 @@ function ExploreGridTile({
         const img = new Image();
         img.onload = () => {
           URL.revokeObjectURL(tempUrl);
-          if (!active || !canvasRef.current) return;
-          const canvas = canvasRef.current;
-          const size = 480;
-          canvas.width = size;
-          canvas.height = size;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) return;
-          const scale = Math.max(size / (img.naturalWidth || size), size / (img.naturalHeight || size));
-          const dw = (img.naturalWidth || size) * scale;
-          const dh = (img.naturalHeight || size) * scale;
-          ctx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
-          setCanvasReady(true);
+          drawTile(img);
         };
         img.onerror = () => URL.revokeObjectURL(tempUrl);
         img.src = tempUrl;
@@ -252,6 +273,7 @@ function FeedCard({
   onSelectTag,
   onOpenTheater,
   onMessageCreator,
+  onViewProfile,
 }: {
   post: FeedPostItem;
   currentUser: UserProfile;
@@ -267,6 +289,7 @@ function FeedCard({
   onSelectTag?: (tag: string) => void;
   onOpenTheater?: (post: FeedPostItem) => void;
   onMessageCreator?: (creator: PublicProfileItem) => void;
+  onViewProfile?: (creator: PublicProfileItem) => void;
 }) {
   const [streamUrl, setStreamUrl] = useState('');
   const [streamError, setStreamError] = useState('');
@@ -322,7 +345,18 @@ function FeedCard({
     <article className="vv-glass rounded-2xl overflow-hidden">
       {/* Header */}
       <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+        <button
+          type="button"
+          onClick={() =>
+            onViewProfile?.({
+              uid: post.ownerId,
+              displayName: post.ownerDisplayName,
+              handle: post.ownerHandle,
+              photoURL: post.ownerPhotoURL,
+            })
+          }
+          className="flex items-center gap-3 min-w-0 text-left group"
+        >
           {post.ownerPhotoURL ? (
             <img
               src={post.ownerPhotoURL}
@@ -331,20 +365,20 @@ function FeedCard({
               className="h-9 w-9 rounded-full object-cover ring-2 ring-[#D96B0F]/60 shrink-0"
             />
           ) : (
-            <div className="h-9 w-9 rounded-full bg-[#0891B2]/20 text-[#0891B2] dark:text-[#22D3EE] text-sm font-bold flex items-center justify-center ring-2 ring-[#0891B2]/40 shrink-0">
+            <div className="h-9 w-9 rounded-full bg-[#0891B2]/20 text-[#0891B2] text-sm font-bold flex items-center justify-center ring-2 ring-[#0891B2]/40 shrink-0">
               {post.ownerDisplayName.charAt(0).toUpperCase()}
             </div>
           )}
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+            <p className="text-sm font-semibold text-slate-900 group-hover:text-[#0891B2] truncate transition-colors">
               {post.ownerDisplayName}
             </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
+            <p className="text-xs text-slate-500 truncate tabular-nums">
               {post.ownerHandle ? `@${post.ownerHandle} · ` : ''}
               {relativeTime(post.createdAt?.toMillis())}
             </p>
           </div>
-        </div>
+        </button>
 
         <div className="flex items-center gap-1.5 shrink-0">
           {!isTheater && onOpenTheater && (
@@ -586,6 +620,8 @@ export function FeedView({
   onClearPreselectedFile,
   onOpenLibrary,
   onMessageCreator,
+  onViewProfile,
+  onWorkspaceRefresh,
 }: FeedViewProps) {
   const { notify } = useToast();
   const [posts, setPosts] = useState<FeedPostItem[]>([]);
@@ -599,7 +635,9 @@ export function FeedView({
 
   // Composer state
   const [composerOpen, setComposerOpen] = useState(false);
+  const [composerMode, setComposerMode] = useState<'upload' | 'library'>('upload');
   const [selectedFileId, setSelectedFileId] = useState('');
+  const [directFile, setDirectFile] = useState<File | null>(null);
   const [caption, setCaption] = useState('');
   const [tagsInput, setTagsInput] = useState('');
   const [publishing, setPublishing] = useState(false);
@@ -646,6 +684,8 @@ export function FeedView({
   // Auto-open composer when navigated from MediaLibraryView "Publish to Feed"
   useEffect(() => {
     if (preselectedFileId) {
+      setComposerMode('library');
+      setDirectFile(null);
       setSelectedFileId(preselectedFileId);
       setComposerOpen(true);
       onClearPreselectedFile?.();
@@ -805,15 +845,82 @@ export function FeedView({
 
   async function handlePublish(e: FormEvent) {
     e.preventDefault();
-    const target = readyFiles.find((f) => f.id === selectedFileId);
-    if (!target) {
-      notify('Choose a media file to publish', 'error');
-      return;
-    }
     setPublishing(true);
     try {
+      let targetFile: {
+        id: string;
+        name: string;
+        mediaType: MediaCategory;
+        mimeType: string;
+        sizeBytes: number;
+      } | null = null;
+
+      if (composerMode === 'upload') {
+        if (!directFile) {
+          notify('Choose a photo, video, audio file, or PDF to upload', 'error');
+          setPublishing(false);
+          return;
+        }
+        const controller = new AbortController();
+        const uploaded = await uploadFileChunked({
+          file: directFile,
+          signal: controller.signal,
+          onProgress: () => undefined,
+        });
+        await saveUploadedMediaFile({
+          fileId: uploaded.fileId,
+          ownerId: profile.uid,
+          name: uploaded.fileName,
+          originalName: uploaded.originalName,
+          mimeType: uploaded.mimeType,
+          extension: uploaded.extension,
+          mediaType: uploaded.mediaType,
+          sizeBytes: uploaded.sizeBytes,
+          sha256: uploaded.sha256,
+          storageKey: uploaded.storageKey,
+        });
+        const activeUsed = userFiles
+          .filter((f) => !f.isTrashed && f.id !== uploaded.fileId)
+          .reduce((s, f) => s + f.sizeBytes, 0);
+        await adjustUserStorageUsed(profile.uid, activeUsed + uploaded.sizeBytes);
+        await recordUploadJob({
+          ownerId: profile.uid,
+          fileId: uploaded.fileId,
+          fileName: uploaded.fileName,
+          mimeType: uploaded.mimeType,
+          sizeBytes: uploaded.sizeBytes,
+          bytesUploaded: uploaded.sizeBytes,
+          status: 'ready',
+        }).catch(() => undefined);
+        await createAuditLog({
+          actorId: profile.uid,
+          actorEmail: profile.email,
+          action: 'media.uploaded',
+          resourceType: 'mediaFile',
+          resourceId: uploaded.fileId,
+          summary: `Uploaded "${uploaded.fileName}" directly to Visual Feed`,
+          severity: 'info',
+        }).catch(() => undefined);
+
+        targetFile = {
+          id: uploaded.fileId,
+          name: uploaded.fileName,
+          mediaType: uploaded.mediaType,
+          mimeType: uploaded.mimeType,
+          sizeBytes: uploaded.sizeBytes,
+        };
+      } else {
+        const existing = readyFiles.find((f) => f.id === selectedFileId);
+        if (!existing) {
+          notify('Choose a media file to publish', 'error');
+          setPublishing(false);
+          return;
+        }
+        targetFile = existing;
+      }
+
       const postId = makeSafeId('pst');
-      await publishToServerFeed(postId, target.id);
+      await publishToServerFeed(postId, targetFile.id);
       const parsedTags = tagsInput
         .split(/[,\s]+/)
         .map((t) => t.trim().replace(/^#/, ''))
@@ -826,21 +933,23 @@ export function FeedView({
         ownerDisplayName: profile.displayName,
         ownerHandle: profile.handle,
         ownerPhotoURL: profile.photoURL,
-        fileId: target.id,
-        fileName: target.name,
-        mediaType: target.mediaType,
-        mimeType: target.mimeType,
-        sizeBytes: target.sizeBytes,
-        caption: caption.trim() || target.name,
+        fileId: targetFile.id,
+        fileName: targetFile.name,
+        mediaType: targetFile.mediaType,
+        mimeType: targetFile.mimeType,
+        sizeBytes: targetFile.sizeBytes,
+        caption: caption.trim() || targetFile.name,
         tags: parsedTags,
       });
 
       setComposerOpen(false);
       setSelectedFileId('');
+      setDirectFile(null);
       setCaption('');
       setTagsInput('');
-      notify('Published to feed', 'success', 'Downloads are automatically disabled on feed posts.');
+      notify('Published to feed', 'success', 'Everyone can view your post right away.');
       await loadFeed();
+      await onWorkspaceRefresh?.();
     } catch (err) {
       notify('Could not publish post', 'error', getReadableErrorMessage(err));
     } finally {
@@ -901,12 +1010,9 @@ export function FeedView({
           <button
             type="button"
             onClick={() => {
-              if (readyFiles.length === 0) {
-                notify('Upload a file first before posting to the feed', 'info');
-                onOpenLibrary();
-                return;
-              }
-              setSelectedFileId(readyFiles[0].id);
+              setComposerMode('upload');
+              setDirectFile(null);
+              if (readyFiles.length > 0) setSelectedFileId(readyFiles[0].id);
               setComposerOpen(true);
             }}
             className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg transition-colors whitespace-nowrap"
@@ -922,11 +1028,9 @@ export function FeedView({
         <button
           type="button"
           onClick={() => {
-            if (readyFiles.length === 0) {
-              onOpenLibrary();
-              return;
-            }
-            setSelectedFileId(readyFiles[0].id);
+            setComposerMode('upload');
+            setDirectFile(null);
+            if (readyFiles.length > 0) setSelectedFileId(readyFiles[0].id);
             setComposerOpen(true);
           }}
           className="flex flex-col items-center gap-1.5 shrink-0 group"
@@ -934,7 +1038,7 @@ export function FeedView({
           <div className="h-14 w-14 rounded-full border-2 border-dashed border-[#D96B0F] flex items-center justify-center bg-[#D96B0F]/5 group-hover:bg-[#D96B0F]/15 transition-colors">
             <Plus className="h-5 w-5 text-[#D96B0F]" />
           </div>
-          <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300">
+          <span className="text-[11px] font-medium text-slate-700">
             New Post
           </span>
         </button>
@@ -1036,15 +1140,14 @@ export function FeedView({
           <button
             type="button"
             onClick={() => {
-              if (readyFiles.length === 0) onOpenLibrary();
-              else {
-                setSelectedFileId(readyFiles[0].id);
-                setComposerOpen(true);
-              }
+              setComposerMode('upload');
+              setDirectFile(null);
+              if (readyFiles.length > 0) setSelectedFileId(readyFiles[0].id);
+              setComposerOpen(true);
             }}
             className="px-4 py-2 text-xs font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg"
           >
-            {readyFiles.length === 0 ? 'Go to My Files' : 'Publish First Post'}
+            Publish First Post
           </button>
         </div>
       ) : filteredPosts.length === 0 ? (
@@ -1082,6 +1185,7 @@ export function FeedView({
               onSelectTag={(tag) => setSelectedTag(tag)}
               onOpenTheater={(p) => setActivePostModal(p)}
               onMessageCreator={onMessageCreator}
+              onViewProfile={onViewProfile}
             />
           ))}
         </div>
@@ -1138,6 +1242,10 @@ export function FeedView({
                 setActivePostModal(null);
               }}
               onMessageCreator={onMessageCreator}
+              onViewProfile={(creator) => {
+                setActivePostModal(null);
+                onViewProfile?.(creator);
+              }}
             />
           </div>
         </div>
@@ -1151,13 +1259,13 @@ export function FeedView({
           aria-modal="true"
           aria-labelledby="feed-composer-title"
         >
-          <div className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-[#232D45] flex items-center justify-between">
+          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <h2 id="feed-composer-title" className="text-base font-semibold">
                   Publish to Visual Feed
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-slate-500">
                   Feed posts are always protected view-only (downloads disabled).
                 </p>
               </div>
@@ -1165,33 +1273,101 @@ export function FeedView({
                 type="button"
                 onClick={() => setComposerOpen(false)}
                 aria-label="Close composer"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <form onSubmit={handlePublish} className="p-6 space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                  Select media from your library
-                </label>
-                <select
-                  value={selectedFileId}
-                  onChange={(e) => setSelectedFileId(e.target.value)}
-                  required
-                  className="w-full rounded-lg border border-slate-300 dark:border-[#232D45] bg-white dark:bg-[#0B0E17] px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#0891B2]"
+              <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setComposerMode('upload')}
+                  className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                    composerMode === 'upload'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
                 >
-                  {readyFiles.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name} ({f.mediaType.toUpperCase()} · {formatBytes(f.sizeBytes)})
-                    </option>
-                  ))}
-                </select>
+                  Upload New Media
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setComposerMode('library');
+                    if (!selectedFileId && readyFiles.length > 0) {
+                      setSelectedFileId(readyFiles[0].id);
+                    }
+                  }}
+                  className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                    composerMode === 'library'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Choose From My Files ({readyFiles.length})
+                </button>
               </div>
 
+              {composerMode === 'upload' ? (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    Pick photo, video, audio, or PDF
+                  </label>
+                  <input
+                    type="file"
+                    accept={ACCEPT_ATTRIBUTE}
+                    onChange={(e) => {
+                      const picked = e.target.files?.[0] || null;
+                      setDirectFile(picked);
+                    }}
+                    className="w-full rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-xs text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-[#D96B0F] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-[#BE5B09]"
+                  />
+                  {directFile && (
+                    <p className="mt-1.5 text-xs text-slate-500 truncate">
+                      Selected: {directFile.name} ({formatBytes(directFile.size)})
+                    </p>
+                  )}
+                </div>
+              ) : readyFiles.length === 0 ? (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-center space-y-2">
+                  <p className="text-xs text-slate-600">
+                    Your library has no uploaded media yet. Switch to Upload New Media above or open My Files.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setComposerOpen(false);
+                      onOpenLibrary();
+                    }}
+                    className="text-xs font-semibold text-[#0891B2] hover:underline"
+                  >
+                    Open My Files
+                  </button>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    Select media from your library
+                  </label>
+                  <select
+                    value={selectedFileId}
+                    onChange={(e) => setSelectedFileId(e.target.value)}
+                    required
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#0891B2]"
+                  >
+                    {readyFiles.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name} ({f.mediaType.toUpperCase()} · {formatBytes(f.sizeBytes)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
                   Caption
                 </label>
                 <textarea
@@ -1200,12 +1376,12 @@ export function FeedView({
                   rows={3}
                   maxLength={800}
                   placeholder="Share the story behind this visual..."
-                  className="w-full rounded-lg border border-slate-300 dark:border-[#232D45] bg-white dark:bg-[#0B0E17] px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#0891B2] resize-none"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#0891B2] resize-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
                   Tags (optional, comma separated)
                 </label>
                 <input
@@ -1213,7 +1389,7 @@ export function FeedView({
                   value={tagsInput}
                   onChange={(e) => setTagsInput(e.target.value)}
                   placeholder="photography, cinema, dusk"
-                  className="w-full rounded-lg border border-slate-300 dark:border-[#232D45] bg-white dark:bg-[#0B0E17] px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#0891B2]"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#0891B2]"
                 />
               </div>
 
@@ -1221,13 +1397,16 @@ export function FeedView({
                 <button
                   type="button"
                   onClick={() => setComposerOpen(false)}
-                  className="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#171E30] rounded-lg"
+                  className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={publishing || !selectedFileId}
+                  disabled={
+                    publishing ||
+                    (composerMode === 'upload' ? !directFile : !selectedFileId)
+                  }
                   className="px-4 py-2 text-xs font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg disabled:opacity-60"
                 >
                   {publishing ? 'Publishing...' : 'Publish Protected Post'}

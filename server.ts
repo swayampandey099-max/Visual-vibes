@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import helmet from 'helmet';
@@ -26,6 +27,7 @@ import {
   verifySignedMediaToken,
 } from './server/mediaSecurity.ts';
 import {
+  STORAGE_ROOT,
   ensureStorageDirs,
   loadMetaState,
   recordSecurityEvent,
@@ -68,8 +70,26 @@ const MAX_UPLOAD_SIZE_BY_CATEGORY: Record<'image' | 'video' | 'audio' | 'pdf', n
   audio: resolveMbLimit(process.env.MAX_OTHER_UPLOAD_SIZE_MB, MAX_OTHER_FILE_SIZE_BYTES),
   pdf: resolveMbLimit(process.env.MAX_OTHER_UPLOAD_SIZE_MB, MAX_OTHER_FILE_SIZE_BYTES),
 };
-const MEDIA_SIGNING_SECRET =
-  process.env.MEDIA_SIGNING_SECRET || crypto.randomBytes(32).toString('hex');
+function resolveSigningSecret(): string {
+  if (process.env.MEDIA_SIGNING_SECRET) {
+    return process.env.MEDIA_SIGNING_SECRET;
+  }
+  ensureStorageDirs();
+  const secretPath = path.resolve(STORAGE_ROOT, '.signing-secret');
+  try {
+    if (fs.existsSync(secretPath)) {
+      const existing = fs.readFileSync(secretPath, 'utf8').trim();
+      if (existing.length >= 32) return existing;
+    }
+    const created = crypto.randomBytes(32).toString('hex');
+    fs.writeFileSync(secretPath, created, { mode: 0o600 });
+    return created;
+  } catch {
+    return crypto.randomBytes(32).toString('hex');
+  }
+}
+
+const MEDIA_SIGNING_SECRET = resolveSigningSecret();
 
 ensureStorageDirs();
 startAutomatedBackupSchedule();
@@ -157,7 +177,8 @@ app.use(
 // Same-origin / explicit host CORS check on API routes (no wildcard on authed endpoints)
 app.use('/api', (req: Request, res: Response, next: NextFunction) => {
   const origin = req.headers.origin;
-  const host = req.headers['x-forwarded-host'] || req.headers.host;
+  const rawHost = req.headers['x-forwarded-host'] || req.headers.host || '';
+  const host = String(rawHost).split(',')[0].trim();
   if (origin && host) {
     try {
       const originHost = new URL(origin).host;
@@ -595,7 +616,8 @@ app.get('/api/media/stream', applyRateLimit(streamLimiter, 'media_stream'), (req
       return;
     }
     const referer = String(req.headers.referer || '');
-    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+    const rawHost = req.headers['x-forwarded-host'] || req.headers.host || '';
+    const host = String(rawHost).split(',')[0].trim();
     if (referer && host) {
       try {
         const refHost = new URL(referer).host;
@@ -1044,15 +1066,13 @@ app.delete('/api/feed/:postId', requireAuth, (req: AuthedRequest, res: Response)
 
 app.post('/api/feed/:postId/stream-url', requireAuth, (req: AuthedRequest, res: Response) => {
   const { postId } = req.params;
+  const fallbackFileId = typeof req.body?.fileId === 'string' ? req.body.fileId : '';
   const state = loadMetaState();
   const post = state.feedPosts[postId];
-  if (!post) {
-    res.status(404).json({ error: 'Feed post is no longer available.' });
-    return;
-  }
-  const obj = state.objects[post.fileId];
+  const resolvedFileId = post?.fileId || fallbackFileId;
+  const obj = resolvedFileId ? state.objects[resolvedFileId] : undefined;
   if (!obj) {
-    res.status(404).json({ error: 'Underlying media binary is unavailable.' });
+    res.status(404).json({ error: 'Feed post is no longer available.' });
     return;
   }
   const uaHash = hashUserAgent(req.headers['user-agent']);

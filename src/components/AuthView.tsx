@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { signInWithPopup, signInWithRedirect } from 'firebase/auth';
 import { ArrowLeft, Info, Lock, ShieldCheck } from 'lucide-react';
-import { auth, googleProvider } from '../lib/firebase';
+import { auth, ensureLocalAuthPersistence, googleProvider } from '../lib/firebase';
 import { BrandLogo } from './BrandLogo';
 
 interface AuthViewProps {
@@ -19,6 +19,7 @@ export function AuthView({ initialMode = 'signin', onBack, onSuccess }: AuthView
     setError('');
     setLoading(true);
     try {
+      await ensureLocalAuthPersistence();
       await signInWithPopup(auth, googleProvider);
       onSuccess();
     } catch (err) {
