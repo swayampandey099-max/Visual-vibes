@@ -11,6 +11,41 @@ async function getAuthHeaders(extra?: Record<string, string>): Promise<HeadersIn
   };
 }
 
+/**
+ * Safely parses JSON responses and produces readable error messages when a proxy,
+ * gateway, or static host returns HTML or plain text instead of JSON.
+ */
+async function readApiJson<T = Record<string, unknown>>(
+  res: Response,
+  fallbackError: string
+): Promise<T> {
+  const text = await res.text();
+  let parsed: unknown = null;
+  if (text.trim().length > 0) {
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      const isHtml = /^\s*</.test(text);
+      if (isHtml) {
+        throw new Error(
+          `Upload server returned an unexpected response (HTTP ${res.status}). Make sure the app is running with its backend server.`
+        );
+      }
+      throw new Error(
+        `Server returned an invalid response (HTTP ${res.status}): ${text.slice(0, 120)}`
+      );
+    }
+  }
+  if (!res.ok) {
+    const msg =
+      parsed && typeof parsed === 'object' && 'error' in parsed && typeof (parsed as { error?: unknown }).error === 'string'
+        ? (parsed as { error: string }).error
+        : `${fallbackError} (HTTP ${res.status})`;
+    throw new Error(msg);
+  }
+  return (parsed ?? {}) as T;
+}
+
 export interface CompletedUploadResponse {
   fileId: string;
   storageKey: string;
@@ -72,10 +107,11 @@ export async function uploadFileChunked(params: {
       signal,
     });
 
-    const initData = await initRes.json();
-    if (!initRes.ok) {
-      throw new Error(initData?.error || 'Could not initialize upload.');
-    }
+    const initData = await readApiJson<{
+      uploadId: string;
+      chunkSizeBytes: number;
+      totalChunks: number;
+    }>(initRes, 'Could not initialize upload.');
 
     uploadId = initData.uploadId;
     chunkSizeBytes = initData.chunkSizeBytes;
@@ -115,8 +151,7 @@ export async function uploadFileChunked(params: {
         if (chunkRes.ok) {
           chunkOk = true;
         } else if (attempt >= 2) {
-          const err = await chunkRes.json().catch(() => ({}));
-          throw new Error(err?.error || `Chunk ${i + 1} failed to upload.`);
+          await readApiJson(chunkRes, `Chunk ${i + 1} failed to upload.`);
         }
       }
 
@@ -133,13 +168,13 @@ export async function uploadFileChunked(params: {
     const completeRes = await fetch(`/api/media/upload/complete/${uploadId}`, {
       method: 'POST',
       headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({}),
       signal,
     });
-    const completeData = await completeRes.json();
-    if (!completeRes.ok) {
-      throw new Error(completeData?.error || 'File failed server verification.');
-    }
-    return completeData as CompletedUploadResponse;
+    return await readApiJson<CompletedUploadResponse>(
+      completeRes,
+      'File failed server verification.'
+    );
   } catch (err) {
     if (err instanceof UploadPausedError) {
       throw err;
@@ -164,9 +199,7 @@ export async function requestSignedMediaUrl(
     headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ download, protectedView }),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error || 'Unable to access file.');
-  return data;
+  return readApiJson(res, 'Unable to access file.');
 }
 
 export async function deleteServerMediaBinary(fileId: string): Promise<void> {
@@ -175,8 +208,7 @@ export async function deleteServerMediaBinary(fileId: string): Promise<void> {
     headers: await getAuthHeaders(),
   });
   if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data?.error || 'Unable to delete file from storage.');
+    await readApiJson(res, 'Unable to delete file from storage.');
   }
 }
 
@@ -192,9 +224,7 @@ export async function createServerShareLink(params: {
     headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(params),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error || 'Failed to create share link.');
-  return data;
+  return readApiJson(res, 'Failed to create share link.');
 }
 
 export async function revokeServerShareLink(token: string): Promise<void> {
@@ -203,8 +233,7 @@ export async function revokeServerShareLink(token: string): Promise<void> {
     headers: await getAuthHeaders(),
   });
   if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data?.error || 'Failed to revoke share link.');
+    await readApiJson(res, 'Failed to revoke share link.');
   }
 }
 
@@ -217,9 +246,7 @@ export async function updateServerShareLink(
     headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(updates),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error || 'Failed to update share link.');
-  return data;
+  return readApiJson(res, 'Failed to update share link.');
 }
 
 export async function createServerPrivateShare(params: {
@@ -233,8 +260,7 @@ export async function createServerPrivateShare(params: {
     headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(params),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error || 'Failed to save private share permission.');
+  await readApiJson(res, 'Failed to save private share permission.');
 }
 
 export async function revokeServerPrivateShare(permId: string): Promise<void> {
@@ -243,8 +269,7 @@ export async function revokeServerPrivateShare(permId: string): Promise<void> {
     headers: await getAuthHeaders(),
   });
   if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data?.error || 'Failed to revoke private share.');
+    await readApiJson(res, 'Failed to revoke private share.');
   }
 }
 
@@ -263,9 +288,7 @@ export interface PublicSharePayload {
 
 export async function fetchPublicShareMeta(token: string): Promise<PublicSharePayload> {
   const res = await fetch(`/api/share/${encodeURIComponent(token)}`);
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error || 'Share link unavailable.');
-  return data;
+  return readApiJson(res, 'Share link unavailable.');
 }
 
 export async function verifyPublicSharePassword(token: string, password: string): Promise<PublicSharePayload> {
@@ -274,9 +297,7 @@ export async function verifyPublicSharePassword(token: string, password: string)
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ password }),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error || 'Incorrect password.');
-  return data;
+  return readApiJson(res, 'Incorrect password.');
 }
 
 export interface AdminServerMetrics {
@@ -301,9 +322,7 @@ export async function fetchAdminServerMetrics(): Promise<AdminServerMetrics> {
   const res = await fetch('/api/admin/metrics', {
     headers: await getAuthHeaders(),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error || 'Admin access required.');
-  return data;
+  return readApiJson(res, 'Admin access required.');
 }
 
 export async function publishToServerFeed(postId: string, fileId: string): Promise<void> {
@@ -312,8 +331,7 @@ export async function publishToServerFeed(postId: string, fileId: string): Promi
     headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ postId, fileId }),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error || 'Could not publish media to feed.');
+  await readApiJson(res, 'Could not publish media to feed.');
 }
 
 export async function deleteServerFeedPost(postId: string): Promise<void> {
@@ -322,8 +340,7 @@ export async function deleteServerFeedPost(postId: string): Promise<void> {
     headers: await getAuthHeaders(),
   });
   if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data?.error || 'Could not remove feed post.');
+    await readApiJson(res, 'Could not remove feed post.');
   }
 }
 
@@ -333,10 +350,9 @@ export async function requestFeedStreamUrl(
   const res = await fetch(`/api/feed/${encodeURIComponent(postId)}/stream-url`, {
     method: 'POST',
     headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({}),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error || 'Unable to stream feed media.');
-  return data;
+  return readApiJson(res, 'Unable to stream feed media.');
 }
 
 export interface BackupSnapshotSummary {
@@ -355,26 +371,25 @@ export async function fetchAdminBackups(): Promise<{
   const res = await fetch('/api/admin/backups', {
     headers: await getAuthHeaders(),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error || 'Unable to load backup snapshots.');
-  return data;
+  return readApiJson(res, 'Unable to load backup snapshots.');
 }
 
 export async function createAdminBackupSnapshot(): Promise<BackupSnapshotSummary> {
   const res = await fetch('/api/admin/backups', {
     method: 'POST',
     headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({}),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error || 'Unable to create backup snapshot.');
-  return data.snapshot as BackupSnapshotSummary;
+  const data = await readApiJson<{ snapshot: BackupSnapshotSummary }>(
+    res,
+    'Unable to create backup snapshot.'
+  );
+  return data.snapshot;
 }
 
 export async function fetchAdminStorageExport(): Promise<unknown> {
   const res = await fetch('/api/admin/exports/storage', {
     headers: await getAuthHeaders(),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error || 'Unable to export storage metadata.');
-  return data;
+  return readApiJson(res, 'Unable to export storage metadata.');
 }

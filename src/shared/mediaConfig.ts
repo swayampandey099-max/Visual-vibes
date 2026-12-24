@@ -8,9 +8,9 @@ export interface AllowedFormat {
 }
 
 export const ALLOWED_FORMATS: AllowedFormat[] = [
-  { ext: '.jpg', mimeTypes: ['image/jpeg'], category: 'image', label: 'JPG' },
-  { ext: '.jpeg', mimeTypes: ['image/jpeg'], category: 'image', label: 'JPEG' },
-  { ext: '.png', mimeTypes: ['image/png'], category: 'image', label: 'PNG' },
+  { ext: '.jpg', mimeTypes: ['image/jpeg', 'image/jpg', 'image/pjpeg'], category: 'image', label: 'JPG' },
+  { ext: '.jpeg', mimeTypes: ['image/jpeg', 'image/jpg', 'image/pjpeg'], category: 'image', label: 'JPEG' },
+  { ext: '.png', mimeTypes: ['image/png', 'image/x-png'], category: 'image', label: 'PNG' },
   { ext: '.webp', mimeTypes: ['image/webp'], category: 'image', label: 'WEBP' },
   { ext: '.gif', mimeTypes: ['image/gif'], category: 'image', label: 'GIF' },
   { ext: '.mp4', mimeTypes: ['video/mp4'], category: 'video', label: 'MP4' },
@@ -32,7 +32,7 @@ export const MAX_VIDEO_FILE_SIZE_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB
 export const MAX_OTHER_FILE_SIZE_BYTES = 100 * 1024 * 1024; // 100 MB
 export const DEFAULT_MAX_FILE_SIZE_BYTES = MAX_VIDEO_FILE_SIZE_BYTES; // 5 GB overall ceiling
 export const DEFAULT_USER_QUOTA_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
-export const UPLOAD_CHUNK_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB chunks
+export const UPLOAD_CHUNK_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB chunks (proxy-safe)
 
 export function getMaxFileSizeBytes(category: MediaCategory): number {
   if (category === 'image') return MAX_IMAGE_FILE_SIZE_BYTES;

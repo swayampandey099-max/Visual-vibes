@@ -77,7 +77,7 @@ startAutomatedBackupSchedule();
 // Rate limiters (sliding window)
 // ---------------------------------------------------------------------------
 const generalLimiter = createRateLimiter(600, 60_000);
-const uploadLimiter = createRateLimiter(300, 60_000);
+const uploadLimiter = createRateLimiter(1500, 60_000);
 const shareVerifyLimiter = createRateLimiter(25, 60_000);
 
 function applyRateLimit(
@@ -183,7 +183,7 @@ app.put(
   '/api/media/upload/chunk/:uploadId/:index',
   requireAuth,
   applyRateLimit(uploadLimiter, 'upload_chunk'),
-  express.raw({ type: 'application/octet-stream', limit: '8mb' }),
+  express.raw({ type: () => true, limit: '6mb' }),
   (req: AuthedRequest, res: Response) => {
     const { uploadId, index } = req.params;
     const chunkIndex = Number(index);
@@ -1135,10 +1135,25 @@ app.get('/api/admin/exports/storage', requireAuth, requireAdmin, (req: AuthedReq
   res.json(bundle);
 });
 
-// Clean error handler for API routes
-app.use('/api', (err: Error, _req: Request, res: Response, _next: NextFunction) => {
+// JSON 404 handler for unmatched API routes (never return HTML for /api/*)
+app.use('/api', (_req: Request, res: Response) => {
+  res.status(404).json({ error: 'API route not found.' });
+});
+
+// Clean JSON error handler for API routes
+app.use('/api', (err: Error & { type?: string; status?: number }, _req: Request, res: Response, _next: NextFunction) => {
+  if (err.type === 'entity.too.large' || err.status === 413) {
+    res.status(413).json({ error: 'Upload chunk exceeded server request limit.' });
+    return;
+  }
+  if (err.type === 'entity.parse.failed') {
+    res.status(400).json({ error: 'Invalid JSON request payload.' });
+    return;
+  }
   console.error('API Error:', err.message);
-  res.status(500).json({ error: 'An unexpected server error occurred.' });
+  res.status(err.status && err.status >= 400 && err.status < 600 ? err.status : 500).json({
+    error: 'An unexpected server error occurred.',
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -1154,7 +1169,11 @@ async function startServer() {
   } else {
     const distPath = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    app.get('*', (_req: Request, res: Response) => {
+    app.get('*', (req: Request, res: Response) => {
+      if (req.path.startsWith('/api/')) {
+        res.status(404).json({ error: 'API route not found.' });
+        return;
+      }
       res.sendFile(path.resolve(distPath, 'index.html'));
     });
   }
