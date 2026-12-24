@@ -1,0 +1,74 @@
+export type MediaCategory = 'image' | 'video' | 'audio' | 'pdf';
+
+export interface AllowedFormat {
+  ext: string;
+  mimeTypes: string[];
+  category: MediaCategory;
+  label: string;
+}
+
+export const ALLOWED_FORMATS: AllowedFormat[] = [
+  { ext: '.jpg', mimeTypes: ['image/jpeg'], category: 'image', label: 'JPG' },
+  { ext: '.jpeg', mimeTypes: ['image/jpeg'], category: 'image', label: 'JPEG' },
+  { ext: '.png', mimeTypes: ['image/png'], category: 'image', label: 'PNG' },
+  { ext: '.webp', mimeTypes: ['image/webp'], category: 'image', label: 'WEBP' },
+  { ext: '.gif', mimeTypes: ['image/gif'], category: 'image', label: 'GIF' },
+  { ext: '.mp4', mimeTypes: ['video/mp4'], category: 'video', label: 'MP4' },
+  { ext: '.webm', mimeTypes: ['video/webm'], category: 'video', label: 'WEBM' },
+  { ext: '.mov', mimeTypes: ['video/quicktime'], category: 'video', label: 'MOV' },
+  { ext: '.mp3', mimeTypes: ['audio/mpeg', 'audio/mp3'], category: 'audio', label: 'MP3' },
+  { ext: '.wav', mimeTypes: ['audio/wav', 'audio/x-wav', 'audio/wave'], category: 'audio', label: 'WAV' },
+  { ext: '.aac', mimeTypes: ['audio/aac', 'audio/mp4', 'audio/x-m4a'], category: 'audio', label: 'AAC' },
+  { ext: '.ogg', mimeTypes: ['audio/ogg'], category: 'audio', label: 'OGG' },
+  { ext: '.pdf', mimeTypes: ['application/pdf'], category: 'pdf', label: 'PDF' },
+];
+
+export const ALLOWED_EXTENSIONS = ALLOWED_FORMATS.map((f) => f.ext);
+export const ALLOWED_MIME_TYPES = Array.from(new Set(ALLOWED_FORMATS.flatMap((f) => f.mimeTypes)));
+export const ACCEPT_ATTRIBUTE = [...ALLOWED_EXTENSIONS, ...ALLOWED_MIME_TYPES].join(',');
+
+export const MAX_IMAGE_FILE_SIZE_BYTES = 500 * 1024 * 1024; // 500 MB
+export const MAX_VIDEO_FILE_SIZE_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB
+export const MAX_OTHER_FILE_SIZE_BYTES = 100 * 1024 * 1024; // 100 MB
+export const DEFAULT_MAX_FILE_SIZE_BYTES = MAX_VIDEO_FILE_SIZE_BYTES; // 5 GB overall ceiling
+export const DEFAULT_USER_QUOTA_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
+export const UPLOAD_CHUNK_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB chunks
+
+export function getMaxFileSizeBytes(category: MediaCategory): number {
+  if (category === 'image') return MAX_IMAGE_FILE_SIZE_BYTES;
+  if (category === 'video') return MAX_VIDEO_FILE_SIZE_BYTES;
+  return MAX_OTHER_FILE_SIZE_BYTES;
+}
+
+export function getCategoryLimitLabel(category: MediaCategory): string {
+  if (category === 'image') return 'Images';
+  if (category === 'video') return 'Videos';
+  if (category === 'audio') return 'Audio';
+  return 'Documents';
+}
+
+export const UPLOAD_LIMITS_SUMMARY = 'Images 500 MB · Videos 5 GB · Audio & PDF 100 MB';
+
+export const BOOTSTRAP_ADMIN_EMAIL = 'forgiveme0999@gmail.com';
+
+export function getFormatByExtension(fileName: string): AllowedFormat | undefined {
+  const lower = fileName.toLowerCase().trim();
+  return ALLOWED_FORMATS.find((fmt) => lower.endsWith(fmt.ext));
+}
+
+export function sanitizeDisplayFileName(raw: string): string {
+  const base = raw.replace(/[/\\?%*:|"<>]/g, '_').replace(/\s+/g, ' ').trim();
+  return (base || 'untitled').slice(0, 180);
+}
+
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let idx = 0;
+  let value = bytes;
+  while (value >= 1024 && idx < units.length - 1) {
+    value /= 1024;
+    idx += 1;
+  }
+  return `${value >= 10 || idx === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[idx]}`;
+}

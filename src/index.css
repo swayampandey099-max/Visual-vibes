@@ -1,0 +1,115 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Instrument Sans", system-ui, sans-serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, monospace;
+
+  /* VISUAL VIBES — Restrained Logo-Derived Brand Tokens */
+  --color-vv-midnight: #0b0e17;
+  --color-vv-slate-surface: #111624;
+  --color-vv-slate-elevated: #171e30;
+  --color-vv-slate-border: #232d45;
+
+  --color-vv-light-bg: #f6f7f9;
+  --color-vv-light-surface: #ffffff;
+  --color-vv-light-border: #e4e7ec;
+
+  --color-vv-amber: #d96b0f;
+  --color-vv-amber-hover: #be5b09;
+  --color-vv-amber-soft: #f59e0b;
+  --color-vv-gold: #f5d76e;
+
+  --color-vv-cyan: #0891b2;
+  --color-vv-cyan-bright: #22d3ee;
+  --color-vv-cyan-deep: #0e7490;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    text-rendering: optimizeLegibility;
+    overflow-x: clip;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+    letter-spacing: -0.02em;
+  }
+
+  body {
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    background-color: #f6f7f9;
+    color: #14171f;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html.dark body {
+    background-color: #0b0e17;
+    color: #edf0f5;
+  }
+
+  :focus-visible {
+    outline: 2px solid #0891b2;
+    outline-offset: 2px;
+  }
+
+  html.dark :focus-visible {
+    outline-color: #22d3ee;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.vv-protected-media,
+.vv-protected-stage {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+
+@keyframes vvWatermarkDrift {
+  0% { transform: translate(0%, 0%) rotate(-14deg); }
+  25% { transform: translate(18%, 22%) rotate(-14deg); }
+  50% { transform: translate(-12%, 44%) rotate(-14deg); }
+  75% { transform: translate(16%, 12%) rotate(-14deg); }
+  100% { transform: translate(0%, 0%) rotate(-14deg); }
+}
+
+.vv-watermark-drift {
+  animation: vvWatermarkDrift 28s ease-in-out infinite;
+}
+
+@media print {
+  .vv-protected-media,
+  .vv-protected-stage {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  body::after {
+    content: "Protected content on VISUAL VIBES cannot be printed.";
+    display: block;
+    padding: 4rem 2rem;
+    text-align: center;
+    font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+    font-size: 16px;
+    color: #0f172a;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

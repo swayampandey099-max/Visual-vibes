@@ -1,0 +1,349 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Private authenticated user account and quota record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "handle": { "type": "string", "maxLength": 60 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "storageQuotaBytes": { "type": "number" },
+        "storageUsedBytes": { "type": "number" },
+        "theme": { "type": "string", "enum": ["light", "dark", "system"] },
+        "twoFactorEnabled": { "type": "boolean" },
+        "notificationPrefs": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "lastLoginAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "status", "storageQuotaBytes", "storageUsedBytes", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Non-PII public creator identity slice.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "handle": { "type": "string", "maxLength": 60 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "Folder": {
+      "title": "Folder",
+      "description": "Hierarchical folder organizing user multimedia files.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "color": { "type": "string", "maxLength": 24 },
+        "isTrashed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "isTrashed", "createdAt", "updatedAt"]
+    },
+    "Collection": {
+      "title": "Collection",
+      "description": "Curated multimedia collection grouping assets.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 400 },
+        "coverFileId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "createdAt", "updatedAt"]
+    },
+    "MediaFile": {
+      "title": "MediaFile",
+      "description": "Uploaded multimedia file metadata backed by private server object storage.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 200 },
+        "originalName": { "type": "string", "maxLength": 200 },
+        "mimeType": { "type": "string", "maxLength": 100 },
+        "extension": { "type": "string", "maxLength": 16 },
+        "mediaType": { "type": "string", "enum": ["image", "video", "audio", "pdf"] },
+        "sizeBytes": { "type": "number" },
+        "sha256": { "type": "string", "maxLength": 128 },
+        "storageKey": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "folderId": { "type": "string", "maxLength": 128 },
+        "collectionId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "uploading", "processing", "ready", "failed", "quarantined"] },
+        "scanStatus": { "type": "string", "enum": ["clean", "pending", "quarantined"] },
+        "isFavourite": { "type": "boolean" },
+        "isTrashed": { "type": "boolean" },
+        "isPublicShared": { "type": "boolean" },
+        "description": { "type": "string", "maxLength": 600 },
+        "tags": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "lastAccessedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "originalName", "mimeType", "extension", "mediaType", "sizeBytes", "sha256", "storageKey", "status", "scanStatus", "isFavourite", "isTrashed", "isPublicShared", "createdAt", "updatedAt"]
+    },
+    "SharedLink": {
+      "title": "SharedLink",
+      "description": "Public share link configuration and access tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "mediaType": { "type": "string", "enum": ["image", "video", "audio", "pdf"] },
+        "token": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isPasswordProtected": { "type": "boolean" },
+        "allowDownload": { "type": "boolean" },
+        "expiresAt": { "type": "string", "maxLength": 64 },
+        "isRevoked": { "type": "boolean" },
+        "accessCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "fileId", "fileName", "mediaType", "token", "isPasswordProtected", "allowDownload", "isRevoked", "accessCount", "createdAt", "updatedAt"]
+    },
+    "SharingPermission": {
+      "title": "SharingPermission",
+      "description": "Private user-to-user sharing permission grant.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "fileId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "mediaType": { "type": "string", "enum": ["image", "video", "audio", "pdf"] },
+        "sizeBytes": { "type": "number" },
+        "recipientEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "permission": { "type": "string", "enum": ["view", "download"] },
+        "isRevoked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "ownerEmail", "fileId", "fileName", "mediaType", "sizeBytes", "recipientEmail", "permission", "isRevoked", "createdAt", "updatedAt"]
+    },
+    "UploadJob": {
+      "title": "UploadJob",
+      "description": "Persistent history of upload pipeline jobs.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileId": { "type": "string", "maxLength": 128 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "mimeType": { "type": "string", "maxLength": 100 },
+        "sizeBytes": { "type": "number" },
+        "bytesUploaded": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "uploading", "processing", "ready", "failed", "quarantined"] },
+        "errorMessage": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "fileName", "mimeType", "sizeBytes", "bytesUploaded", "status", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app user notification entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["upload", "share", "storage", "security", "account"] },
+        "title": { "type": "string", "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 400 },
+        "isRead": { "type": "boolean" },
+        "relatedFileId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "type", "title", "message", "isRead", "createdAt", "updatedAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Moderation report submitted for a file or shared link.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "targetType": { "type": "string", "enum": ["file", "share_link", "user"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "targetName": { "type": "string", "maxLength": 200 },
+        "reason": { "type": "string", "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["open", "reviewing", "resolved", "dismissed"] },
+        "resolutionNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "reporterEmail", "targetType", "targetId", "targetName", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security and activity audit log entry.",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "action": { "type": "string", "maxLength": 80 },
+        "resourceType": { "type": "string", "maxLength": 60 },
+        "resourceId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 300 },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorId", "actorEmail", "action", "resourceType", "summary", "severity", "createdAt"]
+    },
+    "UserSession": {
+      "title": "UserSession",
+      "description": "Tracked user device session supporting remote revocation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceLabel": { "type": "string", "maxLength": 120 },
+        "browser": { "type": "string", "maxLength": 80 },
+        "os": { "type": "string", "maxLength": 80 },
+        "isRevoked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastActiveAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "deviceLabel", "browser", "os", "isRevoked", "createdAt", "lastActiveAt"]
+    },
+    "PlatformSetting": {
+      "title": "PlatformSetting",
+      "description": "Global platform quotas and security toggles managed by admins.",
+      "type": "object",
+      "properties": {
+        "defaultQuotaBytes": { "type": "number" },
+        "maxFileSizeBytes": { "type": "number" },
+        "allowPublicLinks": { "type": "boolean" },
+        "requireScanBeforeShare": { "type": "boolean" },
+        "maintenanceMode": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 254 }
+      },
+      "required": ["defaultQuotaBytes", "maxFileSizeBytes", "allowPublicLinks", "requireScanBeforeShare", "maintenanceMode", "updatedAt", "updatedBy"]
+    },
+    "FeedPost": {
+      "title": "FeedPost",
+      "description": "Published protected view-only post in the Visual Vibes social feed.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerDisplayName": { "type": "string", "maxLength": 100 },
+        "ownerHandle": { "type": "string", "maxLength": 60 },
+        "ownerPhotoURL": { "type": "string", "maxLength": 500 },
+        "fileId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "mediaType": { "type": "string", "enum": ["image", "video", "audio", "pdf"] },
+        "mimeType": { "type": "string", "maxLength": 100 },
+        "sizeBytes": { "type": "number" },
+        "caption": { "type": "string", "maxLength": 800 },
+        "tags": { "type": "array" },
+        "allowDownload": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "ownerDisplayName", "fileId", "fileName", "mediaType", "mimeType", "sizeBytes", "caption", "allowDownload", "createdAt", "updatedAt"]
+    },
+    "FeedLike": {
+      "title": "FeedLike",
+      "description": "User like record on a feed post.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "FeedComment": {
+      "title": "FeedComment",
+      "description": "Comment on a feed post.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorDisplayName": { "type": "string", "maxLength": 100 },
+        "authorHandle": { "type": "string", "maxLength": 60 },
+        "body": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorDisplayName", "body", "createdAt"]
+    },
+    "FeedSave": {
+      "title": "FeedSave",
+      "description": "User bookmark record on a feed post.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "DirectConversation": {
+      "title": "DirectConversation",
+      "description": "One-to-one direct message conversation between two verified users.",
+      "type": "object",
+      "properties": {
+        "participantIds": { "type": "array" },
+        "userAId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userADisplayName": { "type": "string", "maxLength": 100 },
+        "userAHandle": { "type": "string", "maxLength": 60 },
+        "userAPhotoURL": { "type": "string", "maxLength": 500 },
+        "userAUnreadCount": { "type": "number" },
+        "userBId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userBDisplayName": { "type": "string", "maxLength": 100 },
+        "userBHandle": { "type": "string", "maxLength": 60 },
+        "userBPhotoURL": { "type": "string", "maxLength": 500 },
+        "userBUnreadCount": { "type": "number" },
+        "lastMessageText": { "type": "string", "maxLength": 500 },
+        "lastMessageSenderId": { "type": "string", "maxLength": 128 },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantIds", "userAId", "userADisplayName", "userAUnreadCount", "userBId", "userBDisplayName", "userBUnreadCount", "lastMessageText", "lastMessageSenderId", "lastMessageAt", "createdAt", "updatedAt"]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Single immutable message inside a direct conversation.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderDisplayName": { "type": "string", "maxLength": 100 },
+        "body": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderDisplayName", "body", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/User" }, "description": "Private user account records." },
+    "/publicProfiles/{userId}": { "schema": { "$ref": "#/entities/PublicProfile" }, "description": "Public non-PII user profiles." },
+    "/folders/{folderId}": { "schema": { "$ref": "#/entities/Folder" }, "description": "User folders." },
+    "/collections/{collectionId}": { "schema": { "$ref": "#/entities/Collection" }, "description": "Curated media collections." },
+    "/mediaFiles/{fileId}": { "schema": { "$ref": "#/entities/MediaFile" }, "description": "Uploaded multimedia file metadata." },
+    "/sharedLinks/{linkId}": { "schema": { "$ref": "#/entities/SharedLink" }, "description": "Public sharing link configurations." },
+    "/sharingPermissions/{permId}": { "schema": { "$ref": "#/entities/SharingPermission" }, "description": "Private user sharing grants." },
+    "/uploadJobs/{jobId}": { "schema": { "$ref": "#/entities/UploadJob" }, "description": "Upload pipeline job history." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "In-app notifications." },
+    "/reports/{reportId}": { "schema": { "$ref": "#/entities/Report" }, "description": "Content moderation reports." },
+    "/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable security audit trail." },
+    "/userSessions/{sessionId}": { "schema": { "$ref": "#/entities/UserSession" }, "description": "Active user sessions." },
+    "/platformSettings/{settingId}": { "schema": { "$ref": "#/entities/PlatformSetting" }, "description": "Admin-managed platform config." },
+    "/feedPosts/{postId}": { "schema": { "$ref": "#/entities/FeedPost" }, "description": "Protected view-only social feed posts." },
+    "/feedPosts/{postId}/likes/{userId}": { "schema": { "$ref": "#/entities/FeedLike" }, "description": "Per-user likes on a feed post." },
+    "/feedPosts/{postId}/comments/{commentId}": { "schema": { "$ref": "#/entities/FeedComment" }, "description": "Comments on a feed post." },
+    "/feedPosts/{postId}/saves/{userId}": { "schema": { "$ref": "#/entities/FeedSave" }, "description": "Per-user bookmarks on a feed post." },
+    "/conversations/{conversationId}": { "schema": { "$ref": "#/entities/DirectConversation" }, "description": "Private 1-to-1 direct message conversations." },
+    "/conversations/{conversationId}/messages/{messageId}": { "schema": { "$ref": "#/entities/DirectMessage" }, "description": "Private messages within a conversation." }
+  }
+}

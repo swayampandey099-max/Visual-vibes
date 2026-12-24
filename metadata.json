@@ -1,0 +1,6 @@
+{
+  "name": "VISUAL VIBES",
+  "description": "A secure, organized multimedia-sharing platform for images, videos, audio, and PDFs with folder management, private/public link sharing, access controls, and admin oversight.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,732 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net — default deny all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Hardened Global Primitives
+    // ------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerified() && request.auth.token.email == 'forgiveme0999@gmail.com';
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptBool(data, field) {
+      return !(field in data) || (data[field] is bool);
+    }
+
+    function isValidTagList(data) {
+      return !('tags' in data) || (
+        data.tags is list &&
+        data.tags.size() <= 10 &&
+        (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() <= 32))
+      );
+    }
+
+    // ------------------------------------------------------------------
+    // Validation Blueprints (called on BOTH create and update)
+    // ------------------------------------------------------------------
+    function isValidUser(data, userId) {
+      return data.uid is string && data.uid == userId && data.uid.size() <= 128
+        && data.email is string && data.email.size() > 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && isOptString(data, 'handle', 60)
+        && isOptString(data, 'photoURL', 500)
+        && data.role in ['user', 'admin']
+        && data.status in ['active', 'suspended']
+        && data.storageQuotaBytes is number && data.storageQuotaBytes >= 0 && data.storageQuotaBytes <= 1099511627776
+        && data.storageUsedBytes is number && data.storageUsedBytes >= 0 && data.storageUsedBytes <= 1099511627776
+        && (!('theme' in data) || data.theme in ['light', 'dark', 'system'])
+        && isOptBool(data, 'twoFactorEnabled')
+        && (!('notificationPrefs' in data) || (data.notificationPrefs is map && data.notificationPrefs.keys().hasOnly(['uploads', 'shares', 'storageAlerts', 'securityAlerts'])))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('lastLoginAt' in data) || data.lastLoginAt is timestamp);
+    }
+
+    function isValidPublicProfile(data, userId) {
+      return data.uid is string && data.uid == userId && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && isOptString(data, 'handle', 60)
+        && isOptString(data, 'photoURL', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFolder(data) {
+      return data.ownerId is string && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isOptString(data, 'parentId', 128)
+        && isOptString(data, 'color', 24)
+        && data.isTrashed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCollection(data) {
+      return data.ownerId is string && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isOptString(data, 'description', 400)
+        && isOptString(data, 'coverFileId', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMediaFile(data) {
+      return data.ownerId is string && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
+        && data.originalName is string && data.originalName.size() >= 1 && data.originalName.size() <= 200
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 100
+        && data.extension is string && data.extension.size() >= 1 && data.extension.size() <= 16
+        && data.mediaType in ['image', 'video', 'audio', 'pdf']
+        && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 5368709120
+        && data.sha256 is string && data.sha256.size() <= 128
+        && data.storageKey is string && isValidId(data.storageKey)
+        && isOptString(data, 'folderId', 128)
+        && isOptString(data, 'collectionId', 128)
+        && data.status in ['pending', 'uploading', 'processing', 'ready', 'failed', 'quarantined']
+        && data.scanStatus in ['clean', 'pending', 'quarantined']
+        && data.isFavourite is bool
+        && data.isTrashed is bool
+        && data.isPublicShared is bool
+        && isOptString(data, 'description', 600)
+        && isValidTagList(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('lastAccessedAt' in data) || data.lastAccessedAt is timestamp);
+    }
+
+    function isValidSharedLink(data) {
+      return data.ownerId is string && data.ownerId.size() <= 128
+        && data.fileId is string && isValidId(data.fileId)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200
+        && data.mediaType in ['image', 'video', 'audio', 'pdf']
+        && data.token is string && data.token.size() >= 16 && data.token.size() <= 128 && isValidId(data.token)
+        && data.isPasswordProtected is bool
+        && data.allowDownload is bool
+        && isOptString(data, 'expiresAt', 64)
+        && data.isRevoked is bool
+        && data.accessCount is number && data.accessCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSharingPermission(data) {
+      return data.ownerId is string && data.ownerId.size() <= 128
+        && data.ownerEmail is string && data.ownerEmail.size() > 3 && data.ownerEmail.size() <= 254
+        && data.fileId is string && isValidId(data.fileId)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200
+        && data.mediaType in ['image', 'video', 'audio', 'pdf']
+        && data.sizeBytes is number && data.sizeBytes >= 0
+        && data.recipientEmail is string && data.recipientEmail.size() > 3 && data.recipientEmail.size() <= 254
+        && data.permission in ['view', 'download']
+        && data.isRevoked is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUploadJob(data) {
+      return data.ownerId is string && data.ownerId.size() <= 128
+        && isOptString(data, 'fileId', 128)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 100
+        && data.sizeBytes is number && data.sizeBytes >= 0
+        && data.bytesUploaded is number && data.bytesUploaded >= 0
+        && data.status in ['pending', 'uploading', 'processing', 'ready', 'failed', 'quarantined']
+        && isOptString(data, 'errorMessage', 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.ownerId is string && data.ownerId.size() <= 128
+        && data.type in ['upload', 'share', 'storage', 'security', 'account']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 400
+        && data.isRead is bool
+        && isOptString(data, 'relatedFileId', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.reporterId is string && data.reporterId.size() <= 128
+        && data.reporterEmail is string && data.reporterEmail.size() > 3 && data.reporterEmail.size() <= 254
+        && data.targetType in ['file', 'share_link', 'user']
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 200
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 120
+        && isOptString(data, 'details', 800)
+        && data.status in ['open', 'reviewing', 'resolved', 'dismissed']
+        && isOptString(data, 'resolutionNote', 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.actorId is string && data.actorId.size() <= 128
+        && data.actorEmail is string && data.actorEmail.size() > 3 && data.actorEmail.size() <= 254
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.resourceType is string && data.resourceType.size() >= 1 && data.resourceType.size() <= 60
+        && isOptString(data, 'resourceId', 128)
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300
+        && data.severity in ['info', 'warning', 'critical']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserSession(data) {
+      return data.ownerId is string && data.ownerId.size() <= 128
+        && data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 120
+        && data.browser is string && data.browser.size() >= 1 && data.browser.size() <= 80
+        && data.os is string && data.os.size() >= 1 && data.os.size() <= 80
+        && data.isRevoked is bool
+        && data.createdAt is timestamp
+        && data.lastActiveAt is timestamp;
+    }
+
+    function isValidPlatformSetting(data) {
+      return data.defaultQuotaBytes is number && data.defaultQuotaBytes >= 10485760
+        && data.maxFileSizeBytes is number && data.maxFileSizeBytes >= 1048576
+        && data.allowPublicLinks is bool
+        && data.requireScanBeforeShare is bool
+        && data.maintenanceMode is bool
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy.size() <= 254;
+    }
+
+    function isValidFeedPost(data) {
+      return data.ownerId is string && data.ownerId.size() <= 128
+        && data.ownerDisplayName is string && data.ownerDisplayName.size() >= 1 && data.ownerDisplayName.size() <= 100
+        && isOptString(data, 'ownerHandle', 60)
+        && isOptString(data, 'ownerPhotoURL', 500)
+        && data.fileId is string && isValidId(data.fileId)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200
+        && data.mediaType in ['image', 'video', 'audio', 'pdf']
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 100
+        && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 5368709120
+        && data.caption is string && data.caption.size() <= 800
+        && isValidTagList(data)
+        && data.allowDownload is bool && data.allowDownload == false
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeedComment(data) {
+      return data.authorId is string && data.authorId.size() <= 128
+        && data.authorDisplayName is string && data.authorDisplayName.size() >= 1 && data.authorDisplayName.size() <= 100
+        && isOptString(data, 'authorHandle', 60)
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.participantIds is list
+        && data.participantIds.size() == 2
+        && data.participantIds[0] is string && isValidId(data.participantIds[0])
+        && data.participantIds[1] is string && isValidId(data.participantIds[1])
+        && data.participantIds[0] != data.participantIds[1]
+        && data.userAId is string && isValidId(data.userAId)
+        && data.userADisplayName is string && data.userADisplayName.size() >= 1 && data.userADisplayName.size() <= 100
+        && isOptString(data, 'userAHandle', 60)
+        && isOptString(data, 'userAPhotoURL', 500)
+        && data.userAUnreadCount is number && data.userAUnreadCount >= 0 && data.userAUnreadCount <= 100000
+        && data.userBId is string && isValidId(data.userBId)
+        && data.userBDisplayName is string && data.userBDisplayName.size() >= 1 && data.userBDisplayName.size() <= 100
+        && isOptString(data, 'userBHandle', 60)
+        && isOptString(data, 'userBPhotoURL', 500)
+        && data.userBUnreadCount is number && data.userBUnreadCount >= 0 && data.userBUnreadCount <= 100000
+        && data.userAId != data.userBId
+        && data.userAId in data.participantIds
+        && data.userBId in data.participantIds
+        && data.lastMessageText is string && data.lastMessageText.size() <= 500
+        && data.lastMessageSenderId is string && isValidId(data.lastMessageSenderId)
+        && data.lastMessageAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDirectMessage(data) {
+      return data.senderId is string && isValidId(data.senderId)
+        && data.senderDisplayName is string && data.senderDisplayName.size() >= 1 && data.senderDisplayName.size() <= 100
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // /users/{userId} — PII strictly isolated to owner or admin
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerified() && isValidId(userId) && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().keys().hasAll(['uid', 'email', 'displayName', 'role', 'status', 'storageQuotaBytes', 'storageUsedBytes', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'email', 'displayName', 'handle', 'photoURL', 'role', 'status', 'storageQuotaBytes', 'storageUsedBytes', 'theme', 'twoFactorEnabled', 'notificationPrefs', 'createdAt', 'updatedAt', 'lastLoginAt'])
+        && incoming().email == request.auth.token.email
+        && incoming().status == 'active'
+        && incoming().storageUsedBytes == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'user' || isAdmin());
+
+      allow update: if isVerified() && isValidId(userId) && isValidUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId) && incoming().role == existing().role && incoming().status == existing().status && incoming().storageQuotaBytes == existing().storageQuotaBytes && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'photoURL', 'theme', 'twoFactorEnabled', 'notificationPrefs', 'storageUsedBytes', 'lastLoginAt', 'updatedAt']))
+          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'role', 'storageQuotaBytes', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // ------------------------------------------------------------------
+    // /publicProfiles/{userId} — Non-PII creator identity
+    // ------------------------------------------------------------------
+    match /publicProfiles/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isVerified() && isValidId(userId) && isOwner(userId)
+        && isValidPublicProfile(incoming(), userId)
+        && incoming().keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'handle', 'photoURL', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified() && isValidId(userId) && isOwner(userId)
+        && isValidPublicProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'photoURL', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // ------------------------------------------------------------------
+    // /folders/{folderId}
+    // ------------------------------------------------------------------
+    match /folders/{folderId} {
+      allow get: if isValidId(folderId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified() && isValidId(folderId)
+        && isValidFolder(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().keys().hasAll(['ownerId', 'name', 'isTrashed', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'name', 'parentId', 'color', 'isTrashed', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified() && isValidId(folderId) && isValidFolder(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().ownerId) || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'parentId', 'color', 'isTrashed', 'updatedAt']);
+
+      allow delete: if isVerified() && isValidId(folderId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    // ------------------------------------------------------------------
+    // /collections/{collectionId}
+    // ------------------------------------------------------------------
+    match /collections/{collectionId} {
+      allow get: if isValidId(collectionId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified() && isValidId(collectionId)
+        && isValidCollection(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().keys().hasAll(['ownerId', 'name', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'name', 'description', 'coverFileId', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified() && isValidId(collectionId) && isValidCollection(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().ownerId) || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'coverFileId', 'updatedAt']);
+
+      allow delete: if isVerified() && isValidId(collectionId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    // ------------------------------------------------------------------
+    // /mediaFiles/{fileId}
+    // ------------------------------------------------------------------
+    match /mediaFiles/{fileId} {
+      allow get: if isValidId(fileId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified() && isValidId(fileId)
+        && isValidMediaFile(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().keys().hasAll(['ownerId', 'name', 'originalName', 'mimeType', 'extension', 'mediaType', 'sizeBytes', 'sha256', 'storageKey', 'status', 'scanStatus', 'isFavourite', 'isTrashed', 'isPublicShared', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'name', 'originalName', 'mimeType', 'extension', 'mediaType', 'sizeBytes', 'sha256', 'storageKey', 'folderId', 'collectionId', 'status', 'scanStatus', 'isFavourite', 'isTrashed', 'isPublicShared', 'description', 'tags', 'createdAt', 'updatedAt', 'lastAccessedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified() && isValidId(fileId) && isValidMediaFile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().storageKey == existing().storageKey
+        && incoming().sizeBytes == existing().sizeBytes
+        && incoming().sha256 == existing().sha256
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(existing().ownerId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'folderId', 'collectionId', 'isFavourite', 'isTrashed', 'isPublicShared', 'description', 'tags', 'lastAccessedAt', 'status', 'scanStatus', 'updatedAt']))
+          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scanStatus', 'isTrashed', 'isPublicShared', 'updatedAt']))
+        );
+
+      allow delete: if isVerified() && isValidId(fileId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    // ------------------------------------------------------------------
+    // /sharedLinks/{linkId}
+    // ------------------------------------------------------------------
+    match /sharedLinks/{linkId} {
+      allow get: if isValidId(linkId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified() && isValidId(linkId)
+        && isValidSharedLink(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().keys().hasAll(['ownerId', 'fileId', 'fileName', 'mediaType', 'token', 'isPasswordProtected', 'allowDownload', 'isRevoked', 'accessCount', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'fileId', 'fileName', 'mediaType', 'token', 'isPasswordProtected', 'allowDownload', 'expiresAt', 'isRevoked', 'accessCount', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified() && isValidId(linkId) && isValidSharedLink(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().fileId == existing().fileId
+        && incoming().token == existing().token
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().ownerId) || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isPasswordProtected', 'allowDownload', 'expiresAt', 'isRevoked', 'accessCount', 'updatedAt']);
+
+      allow delete: if isVerified() && isValidId(linkId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    // ------------------------------------------------------------------
+    // /sharingPermissions/{permId} — private shares with registered users
+    // ------------------------------------------------------------------
+    match /sharingPermissions/{permId} {
+      allow get: if isValidId(permId) && (
+        isOwner(existing().ownerId)
+        || (isVerified() && existing().recipientEmail == request.auth.token.email)
+        || isAdmin()
+      );
+      allow list: if isVerified() && (
+        existing().ownerId == request.auth.uid
+        || existing().recipientEmail == request.auth.token.email
+        || isAdmin()
+      );
+
+      allow create: if isVerified() && isValidId(permId)
+        && isValidSharingPermission(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().ownerEmail == request.auth.token.email
+        && incoming().keys().hasAll(['ownerId', 'ownerEmail', 'fileId', 'fileName', 'mediaType', 'sizeBytes', 'recipientEmail', 'permission', 'isRevoked', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'ownerEmail', 'fileId', 'fileName', 'mediaType', 'sizeBytes', 'recipientEmail', 'permission', 'isRevoked', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified() && isValidId(permId) && isValidSharingPermission(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().fileId == existing().fileId
+        && incoming().recipientEmail == existing().recipientEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().ownerId) || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['permission', 'isRevoked', 'updatedAt']);
+
+      allow delete: if isVerified() && isValidId(permId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    // ------------------------------------------------------------------
+    // /uploadJobs/{jobId}
+    // ------------------------------------------------------------------
+    match /uploadJobs/{jobId} {
+      allow get: if isValidId(jobId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified() && isValidId(jobId)
+        && isValidUploadJob(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().keys().hasAll(['ownerId', 'fileName', 'mimeType', 'sizeBytes', 'bytesUploaded', 'status', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'fileId', 'fileName', 'mimeType', 'sizeBytes', 'bytesUploaded', 'status', 'errorMessage', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified() && isValidId(jobId) && isValidUploadJob(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().ownerId) || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fileId', 'bytesUploaded', 'status', 'errorMessage', 'updatedAt']);
+
+      allow delete: if isVerified() && isValidId(jobId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    // ------------------------------------------------------------------
+    // /notifications/{notificationId}
+    // ------------------------------------------------------------------
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified() && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().keys().hasAll(['ownerId', 'type', 'title', 'message', 'isRead', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'type', 'title', 'message', 'isRead', 'relatedFileId', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified() && isValidId(notificationId) && isValidNotification(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isOwner(existing().ownerId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'updatedAt']);
+
+      allow delete: if isVerified() && isValidId(notificationId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    // ------------------------------------------------------------------
+    // /reports/{reportId}
+    // ------------------------------------------------------------------
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && (isOwner(existing().reporterId) || isAdmin());
+      allow list: if isVerified() && (existing().reporterId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified() && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().reporterId == request.auth.uid
+        && incoming().reporterEmail == request.auth.token.email
+        && incoming().status == 'open'
+        && incoming().keys().hasAll(['reporterId', 'reporterEmail', 'targetType', 'targetId', 'targetName', 'reason', 'status', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['reporterId', 'reporterEmail', 'targetType', 'targetId', 'targetName', 'reason', 'details', 'status', 'resolutionNote', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() && isValidId(reportId) && isValidReport(incoming())
+        && incoming().reporterId == existing().reporterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolutionNote', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // ------------------------------------------------------------------
+    // /auditLogs/{logId} — append-only immutable trail
+    // ------------------------------------------------------------------
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && (isOwner(existing().actorId) || isAdmin());
+      allow list: if isVerified() && (existing().actorId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified() && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().actorId == request.auth.uid
+        && incoming().actorEmail == request.auth.token.email
+        && incoming().keys().hasAll(['actorId', 'actorEmail', 'action', 'resourceType', 'summary', 'severity', 'createdAt'])
+        && incoming().keys().hasOnly(['actorId', 'actorEmail', 'action', 'resourceType', 'resourceId', 'summary', 'severity', 'createdAt'])
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /userSessions/{sessionId}
+    // ------------------------------------------------------------------
+    match /userSessions/{sessionId} {
+      allow get: if isValidId(sessionId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified() && isValidId(sessionId)
+        && isValidUserSession(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().keys().hasAll(['ownerId', 'deviceLabel', 'browser', 'os', 'isRevoked', 'createdAt', 'lastActiveAt'])
+        && incoming().keys().hasOnly(['ownerId', 'deviceLabel', 'browser', 'os', 'isRevoked', 'createdAt', 'lastActiveAt'])
+        && incoming().createdAt == request.time
+        && incoming().lastActiveAt == request.time;
+
+      allow update: if isVerified() && isValidId(sessionId) && isValidUserSession(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (isOwner(existing().ownerId) || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRevoked', 'lastActiveAt']);
+
+      allow delete: if isVerified() && isValidId(sessionId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    // ------------------------------------------------------------------
+    // /platformSettings/{settingId}
+    // ------------------------------------------------------------------
+    match /platformSettings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidId(settingId)
+        && isValidPlatformSetting(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /feedPosts/{postId} — Protected view-only visual feed posts
+    // ------------------------------------------------------------------
+    match /feedPosts/{postId} {
+      allow get: if isValidId(postId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isVerified() && isValidId(postId)
+        && isValidFeedPost(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().allowDownload == false
+        && incoming().keys().hasAll(['ownerId', 'ownerDisplayName', 'fileId', 'fileName', 'mediaType', 'mimeType', 'sizeBytes', 'caption', 'allowDownload', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'ownerDisplayName', 'ownerHandle', 'ownerPhotoURL', 'fileId', 'fileName', 'mediaType', 'mimeType', 'sizeBytes', 'caption', 'tags', 'allowDownload', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified() && isValidId(postId)
+        && isValidFeedPost(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().fileId == existing().fileId
+        && incoming().allowDownload == false
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().ownerId) || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'tags', 'updatedAt']);
+
+      allow delete: if isVerified() && isValidId(postId)
+        && (isOwner(existing().ownerId) || isAdmin());
+
+      match /likes/{userId} {
+        allow get: if isValidId(postId) && isValidId(userId) && isSignedIn();
+        allow list: if isSignedIn();
+        allow create: if isVerified() && isValidId(postId) && isValidId(userId) && isOwner(userId)
+          && incoming().keys().hasAll(['userId', 'createdAt'])
+          && incoming().keys().hasOnly(['userId', 'createdAt'])
+          && incoming().userId == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(postId) && isValidId(userId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /comments/{commentId} {
+        allow get: if isValidId(postId) && isValidId(commentId) && isSignedIn();
+        allow list: if isSignedIn();
+        allow create: if isVerified() && isValidId(postId) && isValidId(commentId)
+          && isValidFeedComment(incoming())
+          && incoming().authorId == request.auth.uid
+          && incoming().keys().hasAll(['authorId', 'authorDisplayName', 'body', 'createdAt'])
+          && incoming().keys().hasOnly(['authorId', 'authorDisplayName', 'authorHandle', 'body', 'createdAt'])
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(postId) && isValidId(commentId)
+          && (isOwner(existing().authorId) || isAdmin());
+      }
+
+      match /saves/{userId} {
+        allow get: if isValidId(postId) && isValidId(userId) && isOwner(userId);
+        allow list: if isSignedIn() && existing().userId == request.auth.uid;
+        allow create: if isVerified() && isValidId(postId) && isValidId(userId) && isOwner(userId)
+          && incoming().keys().hasAll(['userId', 'createdAt'])
+          && incoming().keys().hasOnly(['userId', 'createdAt'])
+          && incoming().userId == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(postId) && isValidId(userId) && isOwner(userId);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // /conversations/{conversationId} — Private 1-to-1 Direct Messages
+    // ------------------------------------------------------------------
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && isSignedIn()
+        && request.auth.uid in existing().participantIds;
+      allow list: if isSignedIn() && request.auth.uid in existing().participantIds;
+
+      allow create: if isVerified() && isValidId(conversationId)
+        && isValidConversation(incoming())
+        && request.auth.uid in incoming().participantIds
+        && incoming().lastMessageSenderId == request.auth.uid
+        && incoming().keys().hasAll(['participantIds', 'userAId', 'userADisplayName', 'userAUnreadCount', 'userBId', 'userBDisplayName', 'userBUnreadCount', 'lastMessageText', 'lastMessageSenderId', 'lastMessageAt', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['participantIds', 'userAId', 'userADisplayName', 'userAHandle', 'userAPhotoURL', 'userAUnreadCount', 'userBId', 'userBDisplayName', 'userBHandle', 'userBPhotoURL', 'userBUnreadCount', 'lastMessageText', 'lastMessageSenderId', 'lastMessageAt', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().lastMessageAt == request.time;
+
+      allow update: if isVerified() && isValidId(conversationId)
+        && isValidConversation(incoming())
+        && request.auth.uid in existing().participantIds
+        && incoming().participantIds == existing().participantIds
+        && incoming().userAId == existing().userAId
+        && incoming().userBId == existing().userBId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['userADisplayName', 'userAHandle', 'userAPhotoURL', 'userBDisplayName', 'userBHandle', 'userBPhotoURL', 'userAUnreadCount', 'userBUnreadCount', 'lastMessageText', 'lastMessageSenderId', 'lastMessageAt', 'updatedAt']);
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow get: if isValidId(conversationId) && isValidId(messageId) && isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds;
+        allow list: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds;
+
+        allow create: if isVerified() && isValidId(conversationId) && isValidId(messageId)
+          && isValidDirectMessage(incoming())
+          && incoming().senderId == request.auth.uid
+          && request.auth.uid in getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds
+          && incoming().keys().hasAll(['senderId', 'senderDisplayName', 'body', 'createdAt'])
+          && incoming().keys().hasOnly(['senderId', 'senderDisplayName', 'body', 'createdAt'])
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(conversationId) && isValidId(messageId)
+          && isOwner(existing().senderId)
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds;
+      }
+    }
+  }
+}

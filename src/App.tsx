@@ -1,0 +1,1287 @@
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged, signOut, type User as FirebaseAuthUser } from 'firebase/auth';
+import {
+  Bell,
+  Clock,
+  Compass,
+  FolderOpen,
+  HelpCircle,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  MessageSquare,
+  Moon,
+  Search,
+  Settings,
+  Share2,
+  Shield,
+  Star,
+  Sun,
+  Trash2,
+  Undo2,
+  UploadCloud,
+  X,
+} from 'lucide-react';
+import { deleteDoc, doc } from 'firebase/firestore';
+import {
+  deleteServerMediaBinary,
+  requestSignedMediaUrl,
+  uploadFileChunked,
+  UploadPausedError,
+} from './lib/apiClient';
+import { auth, db } from './lib/firebase';
+import {
+  adjustUserStorageUsed,
+  createAuditLog,
+  createFolder,
+  createNotification,
+  deleteFolderDoc,
+  deleteMediaFileDoc,
+  ensureUserProfile,
+  getPlatformSettings,
+  listFolders,
+  listMyAuditLogs,
+  listMyOutgoingShares,
+  listMySharedLinks,
+  listNotifications,
+  listSharedWithMe,
+  listUploadJobs,
+  listUserMediaFiles,
+  listUserSessions,
+  markNotificationRead,
+  recordUploadJob,
+  recordUserSession,
+  renameFolder,
+  saveUploadedMediaFile,
+  subscribeConversations,
+  updateMediaFile,
+} from './lib/firestoreService';
+import {
+  BOOTSTRAP_ADMIN_EMAIL,
+  DEFAULT_MAX_FILE_SIZE_BYTES,
+  formatBytes,
+} from './shared/mediaConfig';
+import type {
+  ActiveUploadTask,
+  AppView,
+  AuditLogItem,
+  DirectConversationItem,
+  FolderItem,
+  MediaFileItem,
+  NotificationItem,
+  PublicProfileItem,
+  SharedLinkItem,
+  SharingPermissionItem,
+  UploadJobItem,
+  UserProfile,
+  UserSessionItem,
+} from './types/models';
+import { AuthView } from './components/AuthView';
+import { BrandLogo } from './components/BrandLogo';
+import { CommandPalette } from './components/CommandPalette';
+import { ConfirmDialog } from './components/ConfirmDialog';
+import { DashboardOverview } from './components/DashboardOverview';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { LandingPage } from './components/LandingPage';
+import { MediaLibraryView } from './components/MediaLibraryView';
+import { MediaViewerModal } from './components/MediaViewerModal';
+import { PublicShareView } from './components/PublicShareView';
+import { ShareModal } from './components/ShareModal';
+import { permissionToMediaStub } from './components/SharedView';
+import { ToastProvider, useToast } from './components/ToastProvider';
+
+// Route-level code splitting for faster initial bundle load
+const AdminDashboardView = lazy(() =>
+  import('./components/AdminDashboardView').then((m) => ({ default: m.AdminDashboardView }))
+);
+const FeedView = lazy(() =>
+  import('./components/FeedView').then((m) => ({ default: m.FeedView }))
+);
+const MessagesView = lazy(() =>
+  import('./components/MessagesView').then((m) => ({ default: m.MessagesView }))
+);
+const HelpSupportView = lazy(() =>
+  import('./components/HelpSupportView').then((m) => ({ default: m.HelpSupportView }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+const SharedView = lazy(() =>
+  import('./components/SharedView').then((m) => ({ default: m.SharedView }))
+);
+const UploadManagerPanel = lazy(() =>
+  import('./components/UploadManagerPanel').then((m) => ({ default: m.UploadManagerPanel }))
+);
+
+function getShareTokenFromPath(): string | null {
+  const match = window.location.pathname.match(/^\/share\/([a-zA-Z0-9_-]+)$/);
+  return match ? match[1] : null;
+}
+
+function WorkspaceApp() {
+  const { notify } = useToast();
+  const [shareToken, setShareToken] = useState<string | null>(() => getShareTokenFromPath());
+  const [authScreen, setAuthScreen] = useState<'none' | 'signin' | 'register'>('none');
+  const [authReady, setAuthReady] = useState(false);
+  const [authUser, setAuthUser] = useState<FirebaseAuthUser | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const saved = localStorage.getItem('vv_theme');
+    return saved === 'light' ? 'light' : 'dark';
+  });
+
+  const [activeView, setActiveView] = useState<AppView>('overview');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+
+  // Domain data state
+  const [files, setFiles] = useState<MediaFileItem[]>([]);
+  const [folders, setFolders] = useState<FolderItem[]>([]);
+  const [sharedLinks, setSharedLinks] = useState<SharedLinkItem[]>([]);
+  const [outgoingShares, setOutgoingShares] = useState<SharingPermissionItem[]>([]);
+  const [sharedWithMe, setSharedWithMe] = useState<SharingPermissionItem[]>([]);
+  const [uploadJobs, setUploadJobs] = useState<UploadJobItem[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
+  const [sessions, setSessions] = useState<UserSessionItem[]>([]);
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  const [maxFileSizeBytes, setMaxFileSizeBytes] = useState(DEFAULT_MAX_FILE_SIZE_BYTES);
+  const [dataLoading, setDataLoading] = useState(false);
+
+  // Interactive UI state
+  const [currentFolderId, setCurrentFolderId] = useState('');
+  const [uploadFolderId, setUploadFolderId] = useState('');
+  const [uploadTasks, setUploadTasks] = useState<ActiveUploadTask[]>([]);
+  const [previewState, setPreviewState] = useState<{
+    file: MediaFileItem;
+    list: MediaFileItem[];
+    canManage: boolean;
+  } | null>(null);
+  const [shareModalFile, setShareModalFile] = useState<MediaFileItem | null>(null);
+  const [feedPreselectFileId, setFeedPreselectFileId] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<DirectConversationItem[]>([]);
+  const [dmRecipient, setDmRecipient] = useState<PublicProfileItem | null>(null);
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [newFolderSignal, setNewFolderSignal] = useState(0);
+  const [undoBanner, setUndoBanner] = useState<{ label: string; onUndo: () => Promise<void> } | null>(null);
+  const [permanentDeleteTarget, setPermanentDeleteTarget] = useState<MediaFileItem[] | null>(null);
+  const [deletingPermanent, setDeletingPermanent] = useState(false);
+
+  const sessionRecordedRef = useRef<string | null>(null);
+  const pausedIdsRef = useRef<Set<string>>(new Set());
+  const undoTimerRef = useRef<number | null>(null);
+
+  const showUndo = useCallback((label: string, onUndo: () => Promise<void>) => {
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+    setUndoBanner({ label, onUndo });
+    undoTimerRef.current = window.setTimeout(() => setUndoBanner(null), 7000);
+  }, []);
+
+  // Global Ctrl+K / Cmd+K shortcut for Command Palette
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((open) => !open);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // Sync Tailwind dark mode class
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') root.classList.add('dark');
+    else root.classList.remove('dark');
+    localStorage.setItem('vv_theme', theme);
+  }, [theme]);
+
+  // Listen to popstate for /share/:token navigation
+  useEffect(() => {
+    const onPop = () => setShareToken(getShareTokenFromPath());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  // Auth listener
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      setAuthUser(user);
+      if (user) {
+        try {
+          const p = await ensureUserProfile(user);
+          setProfile(p);
+          if (p.theme === 'light' || p.theme === 'dark') {
+            setTheme(p.theme);
+          }
+          setAuthScreen('none');
+          if (sessionRecordedRef.current !== user.uid) {
+            sessionRecordedRef.current = user.uid;
+            const sessId = await recordUserSession(user.uid);
+            setCurrentSessionId(sessId);
+          }
+        } catch (err) {
+          console.error('Failed to load user profile:', err);
+          notify('Could not initialize account profile', 'error');
+        }
+      } else {
+        setProfile(null);
+        setFiles([]);
+        setFolders([]);
+        setSharedLinks([]);
+        setOutgoingShares([]);
+        setSharedWithMe([]);
+        setUploadJobs([]);
+        setNotifications([]);
+        setAuditLogs([]);
+        setSessions([]);
+        setConversations([]);
+        sessionRecordedRef.current = null;
+      }
+      setAuthReady(true);
+    });
+    return unsub;
+  }, [notify]);
+
+  const refreshWorkspace = useCallback(async () => {
+    if (!authUser || !profile) return;
+    setDataLoading(true);
+    try {
+      const [f, fld, lnk, out, inc, jobs, ntfs, logs, sess, cfg] = await Promise.all([
+        listUserMediaFiles(authUser.uid),
+        listFolders(authUser.uid),
+        listMySharedLinks(authUser.uid),
+        listMyOutgoingShares(authUser.uid),
+        authUser.email ? listSharedWithMe(authUser.email) : Promise.resolve([]),
+        listUploadJobs(authUser.uid),
+        listNotifications(authUser.uid),
+        listMyAuditLogs(authUser.uid),
+        listUserSessions(authUser.uid),
+        getPlatformSettings(),
+      ]);
+      setFiles(f);
+      setFolders(fld);
+      setSharedLinks(lnk);
+      setOutgoingShares(out);
+      setSharedWithMe(inc);
+      setUploadJobs(jobs);
+      setNotifications(ntfs);
+      setAuditLogs(logs);
+      setSessions(sess);
+      setMaxFileSizeBytes(Math.max(cfg.maxFileSizeBytes, DEFAULT_MAX_FILE_SIZE_BYTES));
+    } catch (err) {
+      console.error('Workspace load error:', err);
+      notify('Could not refresh library', 'error');
+    } finally {
+      setDataLoading(false);
+    }
+  }, [authUser, profile, notify]);
+
+  useEffect(() => {
+    if (authReady && authUser && profile && !shareToken) {
+      void refreshWorkspace();
+    }
+  }, [authReady, authUser, profile, shareToken, refreshWorkspace]);
+
+  // Real-time direct message conversations subscription (for inbox & live unread badge)
+  useEffect(() => {
+    if (!authReady || !authUser || !profile || shareToken) return;
+    const unsub = subscribeConversations(authUser.uid, (list) => {
+      setConversations(list);
+    });
+    return unsub;
+  }, [authReady, authUser, profile, shareToken]);
+
+  // Upload runner
+  const runUploadTask = useCallback(
+    async (task: ActiveUploadTask) => {
+      if (!authUser || !profile) return;
+      const controller = new AbortController();
+      setUploadTasks((prev) =>
+        prev.map((t) =>
+          t.localId === task.localId
+            ? { ...t, status: 'uploading', error: undefined, progress: 2, abortController: controller }
+            : t
+        )
+      );
+
+      // Quota pre-check
+      const currentUsed = files.filter((f) => !f.isTrashed).reduce((s, f) => s + f.sizeBytes, 0);
+      if (currentUsed + task.sizeBytes > profile.storageQuotaBytes) {
+        const msg = `Insufficient storage quota (${formatBytes(profile.storageQuotaBytes - currentUsed)} remaining).`;
+        setUploadTasks((prev) =>
+          prev.map((t) => (t.localId === task.localId ? { ...t, status: 'failed', error: msg } : t))
+        );
+        await recordUploadJob({
+          ownerId: authUser.uid,
+          fileName: task.fileName,
+          mimeType: task.file.type || 'application/octet-stream',
+          sizeBytes: task.sizeBytes,
+          bytesUploaded: 0,
+          status: 'failed',
+          errorMessage: msg,
+        }).catch(() => undefined);
+        return;
+      }
+
+      try {
+        const resumeState =
+          task.uploadId && task.chunkSizeBytes && task.totalChunks !== undefined && task.nextChunkIndex !== undefined
+            ? {
+                uploadId: task.uploadId,
+                chunkSizeBytes: task.chunkSizeBytes,
+                totalChunks: task.totalChunks,
+                nextChunkIndex: task.nextChunkIndex,
+              }
+            : undefined;
+
+        const result = await uploadFileChunked({
+          file: task.file,
+          signal: controller.signal,
+          isPaused: () => pausedIdsRef.current.has(task.localId),
+          resumeState,
+          onInit: (info) => {
+            setUploadTasks((prev) =>
+              prev.map((t) =>
+                t.localId === task.localId
+                  ? {
+                      ...t,
+                      uploadId: info.uploadId,
+                      chunkSizeBytes: info.chunkSizeBytes,
+                      totalChunks: info.totalChunks,
+                      nextChunkIndex: 0,
+                    }
+                  : t
+              )
+            );
+          },
+          onProgress: (bytesUploaded, status, nextChunkIndex) => {
+            const pct = Math.min(99, Math.round((bytesUploaded / Math.max(1, task.sizeBytes)) * 100));
+            setUploadTasks((prev) =>
+              prev.map((t) =>
+                t.localId === task.localId
+                  ? { ...t, bytesUploaded, progress: pct, status, nextChunkIndex }
+                  : t
+              )
+            );
+          },
+        });
+
+        await saveUploadedMediaFile({
+          fileId: result.fileId,
+          ownerId: authUser.uid,
+          name: result.fileName,
+          originalName: result.originalName,
+          mimeType: result.mimeType,
+          extension: result.extension,
+          mediaType: result.mediaType,
+          sizeBytes: result.sizeBytes,
+          sha256: result.sha256,
+          storageKey: result.storageKey,
+          folderId: uploadFolderId || undefined,
+        });
+
+        const newTotalUsed = currentUsed + result.sizeBytes;
+        await adjustUserStorageUsed(authUser.uid, newTotalUsed);
+        await recordUploadJob({
+          ownerId: authUser.uid,
+          fileId: result.fileId,
+          fileName: result.fileName,
+          mimeType: result.mimeType,
+          sizeBytes: result.sizeBytes,
+          bytesUploaded: result.sizeBytes,
+          status: 'ready',
+        });
+        await createNotification({
+          ownerId: authUser.uid,
+          type: 'upload',
+          title: 'Upload verified and ready',
+          message: result.isDuplicate
+            ? `${result.fileName} uploaded (duplicate content hash matched ${result.duplicateFileName}).`
+            : `${result.fileName} (${formatBytes(result.sizeBytes)}) passed signature scanning.`,
+          relatedFileId: result.fileId,
+        });
+        await createAuditLog({
+          actorId: authUser.uid,
+          actorEmail: profile.email,
+          action: 'media.uploaded',
+          resourceType: 'mediaFile',
+          resourceId: result.fileId,
+          summary: `Uploaded "${result.fileName}" (${formatBytes(result.sizeBytes)})`,
+          severity: 'info',
+        });
+
+        setUploadTasks((prev) =>
+          prev.map((t) =>
+            t.localId === task.localId
+              ? {
+                  ...t,
+                  status: 'ready',
+                  progress: 100,
+                  bytesUploaded: result.sizeBytes,
+                  isDuplicate: result.isDuplicate,
+                }
+              : t
+          )
+        );
+        notify('Upload complete', 'success', result.fileName);
+        await refreshWorkspace();
+      } catch (err) {
+        if (err instanceof UploadPausedError) {
+          setUploadTasks((prev) =>
+            prev.map((t) =>
+              t.localId === task.localId
+                ? {
+                    ...t,
+                    status: 'paused',
+                    uploadId: err.uploadId,
+                    chunkSizeBytes: err.chunkSizeBytes,
+                    totalChunks: err.totalChunks,
+                    nextChunkIndex: err.nextChunkIndex,
+                    bytesUploaded: err.bytesUploaded,
+                    progress: Math.min(99, Math.round((err.bytesUploaded / Math.max(1, t.sizeBytes)) * 100)),
+                    error: undefined,
+                  }
+                : t
+            )
+          );
+          return;
+        }
+        const msg = err instanceof Error ? err.message : 'Upload failed.';
+        const isQuarantined = msg.toLowerCase().includes('quarantined');
+        setUploadTasks((prev) =>
+          prev.map((t) =>
+            t.localId === task.localId
+              ? {
+                  ...t,
+                  status: isQuarantined ? 'quarantined' : 'failed',
+                  error: msg,
+                }
+              : t
+          )
+        );
+        await recordUploadJob({
+          ownerId: authUser.uid,
+          fileName: task.fileName,
+          mimeType: task.file.type || 'application/octet-stream',
+          sizeBytes: task.sizeBytes,
+          bytesUploaded: 0,
+          status: isQuarantined ? 'quarantined' : 'failed',
+          errorMessage: msg,
+        }).catch(() => undefined);
+        notify(isQuarantined ? 'File quarantined' : 'Upload failed', 'error', msg);
+        void refreshWorkspace();
+      }
+    },
+    [authUser, profile, files, uploadFolderId, notify, refreshWorkspace]
+  );
+
+  function enqueueFiles(fileList: File[]) {
+    const newTasks: ActiveUploadTask[] = fileList.map((file) => ({
+      localId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      file,
+      fileName: file.name,
+      sizeBytes: file.size,
+      bytesUploaded: 0,
+      progress: 0,
+      status: 'pending',
+    }));
+    setUploadTasks((prev) => [...newTasks, ...prev]);
+    newTasks.forEach((t) => {
+      void runUploadTask(t);
+    });
+  }
+
+  function handlePauseUpload(localId: string) {
+    pausedIdsRef.current.add(localId);
+    setUploadTasks((prev) =>
+      prev.map((t) => (t.localId === localId ? { ...t, status: 'paused' } : t))
+    );
+  }
+
+  function handleResumeUpload(localId: string) {
+    pausedIdsRef.current.delete(localId);
+    const task = uploadTasks.find((t) => t.localId === localId);
+    if (task) void runUploadTask(task);
+  }
+
+  function handleCancelUpload(localId: string) {
+    pausedIdsRef.current.delete(localId);
+    const task = uploadTasks.find((t) => t.localId === localId);
+    task?.abortController?.abort();
+    setUploadTasks((prev) =>
+      prev.map((t) =>
+        t.localId === localId ? { ...t, status: 'failed', error: 'Cancelled by user.' } : t
+      )
+    );
+  }
+
+  function handleRetryUpload(localId: string) {
+    pausedIdsRef.current.delete(localId);
+    const task = uploadTasks.find((t) => t.localId === localId);
+    if (task) void runUploadTask(task);
+  }
+
+  // Public share route takes priority over landing/auth
+  if (shareToken) {
+    return (
+      <PublicShareView
+        token={shareToken}
+        onGoHome={() => {
+          window.history.pushState({}, '', '/');
+          setShareToken(null);
+        }}
+      />
+    );
+  }
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] dark:bg-[#0B0E17]">
+        <BrandLogo size="lg" />
+      </div>
+    );
+  }
+
+  if (!authUser || !profile) {
+    if (authScreen !== 'none') {
+      return (
+        <AuthView
+          initialMode={authScreen}
+          onBack={() => setAuthScreen('none')}
+          onSuccess={() => setAuthScreen('none')}
+        />
+      );
+    }
+    return (
+      <LandingPage
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        onGetStarted={() => setAuthScreen('register')}
+        onSignIn={() => setAuthScreen('signin')}
+      />
+    );
+  }
+
+  // Account suspended gate
+  if (profile.status === 'suspended') {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] dark:bg-[#0B0E17] p-6">
+        <div className="max-w-md w-full rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-[#111624] p-8 text-center">
+          <BrandLogo size="md" showWordmark={false} className="mb-4" />
+          <h1 className="text-xl font-bold mb-2">Account suspended</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mb-6">
+            This account has been suspended by a platform administrator. Contact support if you believe this is an error.
+          </p>
+          <button
+            type="button"
+            onClick={() => signOut(auth)}
+            className="px-5 py-2.5 text-sm font-medium text-white bg-slate-800 hover:bg-slate-900 rounded-lg"
+          >
+            Sign Out
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const isAdmin =
+    Boolean(authUser.emailVerified) &&
+    (authUser.email || '').toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
+  const usedBytes = files.filter((f) => !f.isTrashed).reduce((acc, f) => acc + f.sizeBytes, 0);
+  const unreadNotifs = notifications.filter((n) => !n.isRead).length;
+
+  async function handleDownloadFile(file: MediaFileItem) {
+    try {
+      const res = await requestSignedMediaUrl(file.id, true);
+      const a = document.createElement('a');
+      a.href = res.url;
+      a.download = file.originalName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      notify('Download started', 'success', file.name);
+    } catch (err) {
+      notify('Download failed', 'error', err instanceof Error ? err.message : undefined);
+    }
+  }
+
+  async function handlePermanentDeleteConfirm() {
+    if (!permanentDeleteTarget || !authUser) return;
+    setDeletingPermanent(true);
+    try {
+      for (const file of permanentDeleteTarget) {
+        await deleteServerMediaBinary(file.id);
+        await deleteMediaFileDoc(file.id);
+      }
+      const deletedIds = new Set(permanentDeleteTarget.map((f) => f.id));
+      const newUsed = files
+        .filter((f) => !f.isTrashed && !deletedIds.has(f.id))
+        .reduce((s, f) => s + f.sizeBytes, 0);
+      await adjustUserStorageUsed(authUser.uid, newUsed);
+      notify('Files permanently deleted', 'success');
+      setPermanentDeleteTarget(null);
+      await refreshWorkspace();
+    } catch (err) {
+      notify('Could not delete files', 'error', err instanceof Error ? err.message : undefined);
+    } finally {
+      setDeletingPermanent(false);
+    }
+  }
+
+  async function handleDeleteAccount() {
+    if (!authUser) return;
+    for (const f of files) {
+      await deleteServerMediaBinary(f.id).catch(() => undefined);
+      await deleteMediaFileDoc(f.id).catch(() => undefined);
+    }
+    await deleteDoc(doc(db, 'publicProfiles', authUser.uid)).catch(() => undefined);
+    await deleteDoc(doc(db, 'users', authUser.uid)).catch(() => undefined);
+    await signOut(auth);
+  }
+
+  const unreadMessagesCount = conversations.reduce((sum, c) => {
+    const unread = c.userAId === authUser.uid ? c.userAUnreadCount : c.userBUnreadCount;
+    return sum + (unread || 0);
+  }, 0);
+
+  const navItems: { id: AppView; label: string; icon: typeof LayoutDashboard; badge?: number }[] = [
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { id: 'feed', label: 'Visual Feed', icon: Compass },
+    { id: 'messages', label: 'Messages', icon: MessageSquare, badge: unreadMessagesCount },
+    { id: 'files', label: 'My Files', icon: FolderOpen },
+    { id: 'recent', label: 'Recent', icon: Clock },
+    { id: 'shared', label: 'Shared', icon: Share2 },
+    { id: 'favourites', label: 'Favourites', icon: Star },
+    { id: 'uploads', label: 'Uploads', icon: UploadCloud },
+    { id: 'trash', label: 'Trash', icon: Trash2 },
+    { id: 'settings', label: 'Settings', icon: Settings },
+    { id: 'help', label: 'Help & Support', icon: HelpCircle },
+    ...(isAdmin ? [{ id: 'admin' as AppView, label: 'Admin', icon: Shield }] : []),
+  ];
+
+  const mobileTabs: { id: AppView; label: string; icon: typeof LayoutDashboard; badge?: number }[] = [
+    { id: 'overview', label: 'Home', icon: LayoutDashboard },
+    { id: 'feed', label: 'Feed', icon: Compass },
+    { id: 'uploads', label: 'Upload', icon: UploadCloud },
+    { id: 'files', label: 'Files', icon: FolderOpen },
+    { id: 'messages', label: 'DMs', icon: MessageSquare, badge: unreadMessagesCount },
+  ];
+
+  const activeNavLabel = navItems.find((n) => n.id === activeView)?.label || 'Overview';
+
+  return (
+    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B0E17] text-slate-900 dark:text-slate-100 flex">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 border-r border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] sticky top-0 h-screen">
+        <div className="h-16 px-5 border-b border-slate-200 dark:border-[#232D45] flex items-center">
+          <button type="button" onClick={() => setActiveView('overview')}>
+            <BrandLogo size="sm" />
+          </button>
+        </div>
+        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+          {navItems.map((item) => {
+            const active = activeView === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveView(item.id)}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                  active
+                    ? 'bg-[#0891B2]/10 text-[#0891B2] dark:text-[#22D3EE]'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#171E30]'
+                }`}
+              >
+                <item.icon className="h-4 w-4 shrink-0" />
+                <span className="flex-1 text-left">{item.label}</span>
+                {item.badge && item.badge > 0 ? (
+                  <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#D96B0F] text-white tabular-nums">
+                    {item.badge > 99 ? '99+' : item.badge}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="p-4 border-t border-slate-200 dark:border-[#232D45] space-y-2.5">
+          <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            <div className="flex justify-between mb-1">
+              <span>Storage</span>
+              <span>{formatBytes(usedBytes)}</span>
+            </div>
+            <div className="h-1.5 rounded-full bg-slate-100 dark:bg-[#171E30] overflow-hidden">
+              <div
+                className="h-full bg-[#0891B2] dark:bg-[#22D3EE]"
+                style={{
+                  width: `${Math.min(100, Math.round((usedBytes / Math.max(1, profile.storageQuotaBytes)) * 100))}%`,
+                }}
+              />
+            </div>
+            <p className="mt-1 text-[11px]">{formatBytes(profile.storageQuotaBytes)} quota</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => signOut(auth)}
+            className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-[#171E30] transition-colors"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Sign out</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-slate-950/60"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative w-64 max-w-[80vw] bg-white dark:bg-[#111624] border-r border-slate-200 dark:border-[#232D45] flex flex-col h-full">
+            <div className="h-16 px-5 border-b border-slate-200 dark:border-[#232D45] flex items-center justify-between">
+              <BrandLogo size="sm" />
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close navigation"
+                className="p-1.5 text-slate-500"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+              {navItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveView(item.id);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-lg ${
+                    activeView === item.id
+                      ? 'bg-[#0891B2]/10 text-[#0891B2] dark:text-[#22D3EE]'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <item.icon className="h-4 w-4 shrink-0" />
+                  <span className="flex-1 text-left">{item.label}</span>
+                  {item.badge && item.badge > 0 ? (
+                    <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#D96B0F] text-white tabular-nums">
+                      {item.badge > 99 ? '99+' : item.badge}
+                    </span>
+                  ) : null}
+                </button>
+              ))}
+            </nav>
+            <div className="p-4 border-t border-slate-200 dark:border-[#232D45]">
+              <button
+                type="button"
+                onClick={() => signOut(auth)}
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-rose-500"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Sign out</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="sticky top-0 z-30 h-16 px-4 sm:px-6 lg:px-8 border-b border-slate-200 dark:border-[#232D45] bg-white/90 dark:bg-[#111624]/90 backdrop-blur-md flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open menu"
+              className="lg:hidden p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#171E30]"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+              {activeNavLabel}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              aria-label="Open command palette"
+              className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#E4E7EC] dark:border-[#232D45] bg-[#F6F7F9] dark:bg-[#0B0E17] text-xs text-slate-500 dark:text-slate-400 hover:text-[#14171F] dark:hover:text-white transition-colors"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span>Search...</span>
+              <kbd className="font-mono text-[10px] px-1 py-0.5 rounded bg-white dark:bg-[#171E30] border border-[#E4E7EC] dark:border-[#232D45]">
+                Ctrl K
+              </kbd>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              aria-label="Quick search"
+              className="sm:hidden p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#171E30]"
+            >
+              <Search className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              aria-label="Toggle color theme"
+              className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#171E30]"
+            >
+              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifOpen((v) => !v)}
+                aria-label="Notifications"
+                className="relative p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#171E30]"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadNotifs > 0 && (
+                  <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#D96B0F]" />
+                )}
+              </button>
+              {notifOpen && (
+                <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-16 sm:top-auto sm:mt-2 sm:w-80 rounded-xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] shadow-xl p-3 z-50">
+                  <div className="flex items-center justify-between px-2 pb-2 border-b border-slate-100 dark:border-[#1B2336]">
+                    <span className="text-xs font-semibold">Notifications</span>
+                    <button
+                      type="button"
+                      onClick={() => setNotifOpen(false)}
+                      className="text-xs text-slate-400 hover:text-slate-700"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-[#1B2336]">
+                    {notifications.length === 0 ? (
+                      <p className="py-6 text-center text-xs text-slate-500">All caught up.</p>
+                    ) : (
+                      notifications.slice(0, 12).map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={async () => {
+                            if (!n.isRead) {
+                              await markNotificationRead(n.id);
+                              setNotifications((prev) =>
+                                prev.map((x) => (x.id === n.id ? { ...x, isRead: true } : x))
+                              );
+                            }
+                          }}
+                          className={`w-full text-left p-2.5 hover:bg-slate-50 dark:hover:bg-[#171E30]/60 ${
+                            n.isRead ? 'opacity-70' : ''
+                          }`}
+                        >
+                          <p className="text-xs font-medium">{n.title}</p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                            {n.message}
+                          </p>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveView('settings')}
+              className="hidden sm:inline-flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#232D45] hover:bg-slate-50 dark:hover:bg-[#171E30]"
+            >
+              {profile.photoURL ? (
+                <img
+                  src={profile.photoURL}
+                  alt={profile.displayName}
+                  referrerPolicy="no-referrer"
+                  className="h-6 w-6 rounded-full object-cover"
+                />
+              ) : (
+                <span className="h-6 w-6 rounded-full bg-[#0891B2]/20 text-[#0891B2] dark:text-[#22D3EE] text-xs font-bold flex items-center justify-center">
+                  {profile.displayName.charAt(0).toUpperCase()}
+                </span>
+              )}
+              <span className="text-xs font-medium truncate max-w-[120px]">
+                {profile.displayName}
+              </span>
+            </button>
+          </div>
+        </header>
+
+        <main
+          className={`flex-1 max-w-7xl w-full mx-auto ${
+            activeView === 'messages' && mobileChatOpen
+              ? 'p-2 sm:p-6 lg:p-8 pb-2 lg:pb-8'
+              : 'p-3.5 sm:p-6 lg:p-8 pb-24 lg:pb-8'
+          }`}
+        >
+          {dataLoading && files.length === 0 && activeView === 'overview' ? (
+            <div className="space-y-4">
+              <div className="h-10 w-64 rounded-lg bg-slate-200/70 dark:bg-[#171E30] animate-pulse" />
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                {[1, 2, 3, 4].map((k) => (
+                  <div
+                    key={k}
+                    className="h-28 rounded-xl bg-slate-200/70 dark:bg-[#171E30] animate-pulse"
+                  />
+                ))}
+              </div>
+            </div>
+          ) : (
+            <Suspense
+              fallback={
+                <div className="space-y-4">
+                  <div className="h-8 w-52 rounded-lg bg-slate-200/70 dark:bg-[#171E30] animate-pulse" />
+                  <div className="h-64 rounded-xl bg-slate-200/70 dark:bg-[#171E30] animate-pulse" />
+                </div>
+              }
+            >
+              {activeView === 'overview' && (
+                <DashboardOverview
+                  profile={profile}
+                  files={files}
+                  folders={folders}
+                  sharedLinks={sharedLinks}
+                  outgoingShares={outgoingShares}
+                  auditLogs={auditLogs}
+                  onQuickUpload={() => {
+                    setUploadFolderId(currentFolderId);
+                    setActiveView('uploads');
+                  }}
+                  onOpenLibrary={() => setActiveView('files')}
+                  onOpenFeed={() => setActiveView('feed')}
+                  onOpenCommandPalette={() => setCommandOpen(true)}
+                  onPreviewFile={(file) => setPreviewState({ file, list: files.filter((f) => !f.isTrashed), canManage: true })}
+                />
+              )}
+
+              {activeView === 'feed' && (
+                <FeedView
+                  profile={profile}
+                  userFiles={files}
+                  preselectedFileId={feedPreselectFileId}
+                  onClearPreselectedFile={() => setFeedPreselectFileId(null)}
+                  onOpenLibrary={() => setActiveView('files')}
+                  onMessageCreator={(creator) => {
+                    setDmRecipient(creator);
+                    setActiveView('messages');
+                  }}
+                />
+              )}
+
+              {activeView === 'messages' && (
+                <MessagesView
+                  profile={profile}
+                  conversations={conversations}
+                  initialRecipient={dmRecipient}
+                  onClearInitialRecipient={() => setDmRecipient(null)}
+                  onMobileChatOpenChange={setMobileChatOpen}
+                />
+              )}
+
+              {(activeView === 'files' ||
+                activeView === 'recent' ||
+                activeView === 'favourites' ||
+                activeView === 'trash') && (
+                <MediaLibraryView
+                  mode={
+                    activeView === 'files'
+                      ? 'all'
+                      : activeView
+                  }
+                  files={files}
+                  folders={folders}
+                  currentFolderId={currentFolderId}
+                  openNewFolderSignal={newFolderSignal}
+                  onChangeFolder={setCurrentFolderId}
+                  onCreateFolder={async (name, parentId) => {
+                    await createFolder(authUser.uid, name, parentId);
+                    notify('Folder created', 'success', name);
+                    await refreshWorkspace();
+                  }}
+                  onRenameFolder={async (folder, name) => {
+                    await renameFolder(folder.id, name);
+                    notify('Folder renamed', 'success', name);
+                    await refreshWorkspace();
+                  }}
+                  onDeleteFolder={async (folder) => {
+                    await deleteFolderDoc(folder.id);
+                    notify('Folder removed', 'success', folder.name);
+                    if (currentFolderId === folder.id) setCurrentFolderId('');
+                    await refreshWorkspace();
+                  }}
+                  onPreview={(file, list) => setPreviewState({ file, list, canManage: true })}
+                  onShare={(file) => setShareModalFile(file)}
+                  onDownload={(file) => void handleDownloadFile(file)}
+                  onToggleFavourite={async (file) => {
+                    const nextVal = !file.isFavourite;
+                    await updateMediaFile(file.id, { isFavourite: nextVal });
+                    setFiles((prev) =>
+                      prev.map((f) => (f.id === file.id ? { ...f, isFavourite: nextVal } : f))
+                    );
+                  }}
+                  onRenameFile={async (file, name) => {
+                    const prevName = file.name;
+                    await updateMediaFile(file.id, { name });
+                    await refreshWorkspace();
+                    showUndo(`Renamed to "${name}"`, async () => {
+                      await updateMediaFile(file.id, { name: prevName });
+                      await refreshWorkspace();
+                    });
+                  }}
+                  onMoveFiles={async (ids, targetFolderId) => {
+                    const prevMap = new Map(
+                      files.filter((f) => ids.includes(f.id)).map((f) => [f.id, f.folderId || ''])
+                    );
+                    for (const id of ids) {
+                      await updateMediaFile(id, { folderId: targetFolderId });
+                    }
+                    await refreshWorkspace();
+                    showUndo(`Moved ${ids.length} item${ids.length === 1 ? '' : 's'}`, async () => {
+                      for (const [id, oldFolderId] of prevMap.entries()) {
+                        await updateMediaFile(id, { folderId: oldFolderId });
+                      }
+                      await refreshWorkspace();
+                    });
+                  }}
+                  onTrashFiles={async (targetFiles, trashed) => {
+                    for (const f of targetFiles) {
+                      await updateMediaFile(f.id, { isTrashed: trashed });
+                    }
+                    await refreshWorkspace();
+                    showUndo(
+                      `${trashed ? 'Moved to Trash' : 'Restored'} (${targetFiles.length})`,
+                      async () => {
+                        for (const f of targetFiles) {
+                          await updateMediaFile(f.id, { isTrashed: !trashed });
+                        }
+                        await refreshWorkspace();
+                      }
+                    );
+                  }}
+                  onPermanentDeleteFiles={(targetFiles) => setPermanentDeleteTarget(targetFiles)}
+                  onPublishToFeed={(file) => {
+                    setFeedPreselectFileId(file.id);
+                    setActiveView('feed');
+                  }}
+                  onQuickUpload={() => {
+                    setUploadFolderId(currentFolderId);
+                    setActiveView('uploads');
+                  }}
+                />
+              )}
+
+              {activeView === 'uploads' && (
+                <UploadManagerPanel
+                  tasks={uploadTasks}
+                  jobs={uploadJobs}
+                  folders={folders}
+                  selectedFolderId={uploadFolderId}
+                  onSelectFolderId={setUploadFolderId}
+                  quotaBytes={profile.storageQuotaBytes}
+                  usedBytes={usedBytes}
+                  maxFileSizeBytes={maxFileSizeBytes}
+                  onEnqueueFiles={enqueueFiles}
+                  onPauseTask={handlePauseUpload}
+                  onResumeTask={handleResumeUpload}
+                  onCancelTask={handleCancelUpload}
+                  onRetryTask={handleRetryUpload}
+                  onClearFinished={() =>
+                    setUploadTasks((prev) =>
+                      prev.filter((t) => t.status === 'uploading' || t.status === 'pending' || t.status === 'processing' || t.status === 'paused')
+                    )
+                  }
+                />
+              )}
+
+              {activeView === 'shared' && (
+                <SharedView
+                  sharedLinks={sharedLinks}
+                  outgoingShares={outgoingShares}
+                  sharedWithMe={sharedWithMe}
+                  onRefresh={() => void refreshWorkspace()}
+                  onPreviewSharedWithMe={(perm) =>
+                    setPreviewState({
+                      file: permissionToMediaStub(perm),
+                      list: [],
+                      canManage: false,
+                    })
+                  }
+                />
+              )}
+
+              {activeView === 'settings' && (
+                <SettingsView
+                  profile={profile}
+                  usedBytes={usedBytes}
+                  sessions={sessions}
+                  currentSessionId={currentSessionId}
+                  theme={theme}
+                  onSetTheme={setTheme}
+                  onRefresh={() => void refreshWorkspace()}
+                  onDeleteAccount={handleDeleteAccount}
+                />
+              )}
+
+              {activeView === 'help' && <HelpSupportView profile={profile} />}
+
+              {activeView === 'admin' && isAdmin && (
+                <AdminDashboardView currentAdminEmail={profile.email} />
+              )}
+            </Suspense>
+          )}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Tab Bar (hidden when inside an active DM thread so keyboard has room) */}
+      {!(activeView === 'messages' && mobileChatOpen) && (
+        <nav
+          aria-label="Mobile navigation"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[#E4E7EC] dark:border-[#232D45] bg-white/95 dark:bg-[#111624]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+        >
+          <div className="grid grid-cols-5 h-16">
+            {mobileTabs.map((tab) => {
+              const active = activeView === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveView(tab.id)}
+                  className={`relative flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors ${
+                    active
+                      ? 'text-[#0891B2] dark:text-[#22D3EE]'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  <span className="relative">
+                    <tab.icon className="h-5 w-5" />
+                    {tab.badge && tab.badge > 0 ? (
+                      <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#D96B0F] text-white font-mono text-[9px] font-semibold flex items-center justify-center tabular-nums">
+                        {tab.badge > 9 ? '9+' : tab.badge}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      )}
+
+      {/* Undo Banner for reversible operations */}
+      {undoBanner && (
+        <div className="fixed bottom-20 lg:bottom-5 left-1/2 -translate-x-1/2 z-[90] flex items-center gap-3 px-4 py-2.5 rounded-xl border border-[#232D45] bg-[#111624] text-slate-100 shadow-2xl text-xs max-w-[92vw]">
+          <span>{undoBanner.label}</span>
+          <button
+            type="button"
+            onClick={async () => {
+              const fn = undoBanner.onUndo;
+              setUndoBanner(null);
+              await fn();
+              notify('Change undone', 'info');
+            }}
+            className="inline-flex items-center gap-1 font-semibold text-[#22D3EE] hover:underline"
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+            Undo
+          </button>
+          <button
+            type="button"
+            onClick={() => setUndoBanner(null)}
+            aria-label="Dismiss undo notice"
+            className="text-slate-400 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Command Palette (Ctrl + K) */}
+      <CommandPalette
+        open={commandOpen}
+        files={files}
+        folders={folders}
+        isAdmin={isAdmin}
+        theme={theme}
+        onClose={() => setCommandOpen(false)}
+        onNavigate={(view) => setActiveView(view)}
+        onOpenFolder={(folderId) => {
+          setCurrentFolderId(folderId);
+          setActiveView('files');
+        }}
+        onPreviewFile={(file) =>
+          setPreviewState({ file, list: files.filter((f) => !f.isTrashed), canManage: true })
+        }
+        onStartUpload={() => {
+          setUploadFolderId(currentFolderId);
+          setActiveView('uploads');
+        }}
+        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        onPromptCreateFolder={() => {
+          setActiveView('files');
+          setNewFolderSignal((n) => n + 1);
+        }}
+      />
+
+      {/* Modals */}
+      <MediaViewerModal
+        file={previewState?.file || null}
+        filesList={previewState?.list || []}
+        currentUserId={authUser.uid}
+        currentUserEmail={profile.email}
+        canManage={previewState?.canManage ?? true}
+        onClose={() => setPreviewState(null)}
+        onNavigate={(nextFile) =>
+          setPreviewState((prev) => (prev ? { ...prev, file: nextFile } : null))
+        }
+        onShare={(f) => {
+          setPreviewState(null);
+          setShareModalFile(f);
+        }}
+      />
+
+      <ShareModal
+        file={shareModalFile}
+        currentUserId={authUser.uid}
+        currentUserEmail={profile.email}
+        existingLinks={sharedLinks}
+        existingPermissions={outgoingShares}
+        onClose={() => setShareModalFile(null)}
+        onChanged={() => void refreshWorkspace()}
+      />
+
+      <ConfirmDialog
+        open={Boolean(permanentDeleteTarget)}
+        title="Permanently delete selected files?"
+        description="This deletes the private binary files and revokes any linked share URLs. You cannot undo this action."
+        confirmLabel="Delete Permanently"
+        destructive
+        busy={deletingPermanent}
+        onCancel={() => setPermanentDeleteTarget(null)}
+        onConfirm={() => void handlePermanentDeleteConfirm()}
+      />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <ToastProvider>
+        <WorkspaceApp />
+      </ToastProvider>
+    </ErrorBoundary>
+  );
+}
