@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react';
-import { Check, Copy, Link2, Lock, Trash2, UserPlus, X } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Check, Copy, Info, Link2, Lock, Trash2, UserPlus, X } from 'lucide-react';
 import {
   createServerPrivateShare,
   createServerShareLink,
+  probeBackendHealth,
   revokeServerPrivateShare,
   revokeServerShareLink,
 } from '../lib/apiClient';
@@ -51,6 +52,18 @@ export function ShareModal({
   const [recipientEmail, setRecipientEmail] = useState('');
   const [permission, setPermission] = useState<'view' | 'download'>('view');
   const [sharingPrivate, setSharingPrivate] = useState(false);
+  const [backendOnline, setBackendOnline] = useState(true);
+
+  useEffect(() => {
+    if (!file) return;
+    let active = true;
+    probeBackendHealth().then((ok) => {
+      if (active) setBackendOnline(ok);
+    });
+    return () => {
+      active = false;
+    };
+  }, [file]);
 
   if (!file) return null;
 
@@ -263,6 +276,14 @@ export function ShareModal({
         <div className="p-6 max-h-[65vh] overflow-y-auto space-y-6">
           {tab === 'public' && (
             <>
+              {!backendOnline && (
+                <div className="rounded-xl border border-sky-300/60 dark:border-sky-800/60 bg-sky-50 dark:bg-sky-950/30 px-3.5 py-2.5 text-xs text-sky-900 dark:text-sky-200 flex items-start gap-2">
+                  <Info className="h-4 w-4 shrink-0 mt-0.5 text-[#0891B2] dark:text-[#22D3EE]" />
+                  <span>
+                    Public links require the full-stack server. Open the live Workspace URL or Publish the app to generate public share links.
+                  </span>
+                </div>
+              )}
               <form onSubmit={handleCreatePublicLink} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>

@@ -1,5 +1,79 @@
 import { auth } from './firebase';
+import {
+  deleteLocalObjectByFileId,
+  getLocalObjectByFileId,
+  getLocalObjectByPostId,
+  getOrCreateLocalBlobUrl,
+  linkLocalPostToFile,
+  saveLocalMediaUpload,
+  unlinkLocalPost,
+  type StoredLocalObject,
+} from './localObjectStore';
 import type { MediaCategory } from '../shared/mediaConfig';
+
+let backendAvailableCache: boolean | null = null;
+let backendProbePromise: Promise<boolean> | null = null;
+
+function isMissingBackendResponse(res: Response, bodyText: string): boolean {
+  if (res.status !== 404) return false;
+  const trimmed = bodyText.trim();
+  if (!trimmed) return true;
+  if (/^\s*</.test(trimmed)) return true;
+  if (trimmed.toLowerCase().includes('the page could not be found')) return true;
+  try {
+    const parsed = JSON.parse(trimmed);
+    // Express returns JSON `{ error: ... }` for application-level 404s
+    return !(parsed && typeof parsed === 'object' && 'error' in parsed);
+  } catch {
+    return true;
+  }
+}
+
+export async function probeBackendHealth(force = false): Promise<boolean> {
+  if (!force && backendAvailableCache !== null) {
+    return backendAvailableCache;
+  }
+  if (!force && backendProbePromise) {
+    return backendProbePromise;
+  }
+
+  backendProbePromise = (async () => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 3500);
+    try {
+      const res = await fetch('/api/health', {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        backendAvailableCache = false;
+        return false;
+      }
+      const text = await res.text();
+      try {
+        const json = JSON.parse(text) as { ok?: unknown };
+        backendAvailableCache = json?.ok === true;
+        return backendAvailableCache;
+      } catch {
+        backendAvailableCache = false;
+        return false;
+      }
+    } catch {
+      backendAvailableCache = false;
+      return false;
+    } finally {
+      window.clearTimeout(timer);
+      backendProbePromise = null;
+    }
+  })();
+
+  return backendProbePromise;
+}
+
+export function getCachedBackendAvailability(): boolean | null {
+  return backendAvailableCache;
+}
 
 async function getAuthHeaders(extra?: Record<string, string>): Promise<HeadersInit> {
   const user = auth.currentUser;
@@ -20,11 +94,25 @@ async function readApiJson<T = Record<string, unknown>>(
   fallbackError: string
 ): Promise<T> {
   const text = await res.text();
+  return parseApiText<T>(res, text, fallbackError);
+}
+
+function parseApiText<T = Record<string, unknown>>(
+  res: Response,
+  text: string,
+  fallbackError: string
+): T {
   let parsed: unknown = null;
   if (text.trim().length > 0) {
     try {
       parsed = JSON.parse(text);
     } catch {
+      if (isMissingBackendResponse(res, text)) {
+        backendAvailableCache = false;
+        throw new Error(
+          'The media server is unavailable on this static preview URL. Open the live Workspace URL or Publish the app.'
+        );
+      }
       const isHtml = /^\s*</.test(text);
       if (isHtml) {
         throw new Error(
@@ -38,7 +126,10 @@ async function readApiJson<T = Record<string, unknown>>(
   }
   if (!res.ok) {
     const msg =
-      parsed && typeof parsed === 'object' && 'error' in parsed && typeof (parsed as { error?: unknown }).error === 'string'
+      parsed &&
+      typeof parsed === 'object' &&
+      'error' in parsed &&
+      typeof (parsed as { error?: unknown }).error === 'string'
         ? (parsed as { error: string }).error
         : `${fallbackError} (HTTP ${res.status})`;
     throw new Error(msg);
@@ -90,6 +181,15 @@ export async function uploadFileChunked(params: {
 }): Promise<CompletedUploadResponse> {
   const { file, signal, isPaused, resumeState, onInit, onProgress } = params;
 
+  const hasBackend = await probeBackendHealth();
+  if (!hasBackend) {
+    return saveLocalMediaUpload({
+      file,
+      signal,
+      onProgress: (bytesUploaded, status) => onProgress(bytesUploaded, status, 1),
+    });
+  }
+
   let uploadId = resumeState?.uploadId || '';
   let chunkSizeBytes = resumeState?.chunkSizeBytes || 0;
   let totalChunks = resumeState?.totalChunks || 0;
@@ -107,11 +207,21 @@ export async function uploadFileChunked(params: {
       signal,
     });
 
-    const initData = await readApiJson<{
+    const initText = await initRes.text();
+    if (isMissingBackendResponse(initRes, initText)) {
+      backendAvailableCache = false;
+      return saveLocalMediaUpload({
+        file,
+        signal,
+        onProgress: (bytesUploaded, status) => onProgress(bytesUploaded, status, 1),
+      });
+    }
+
+    const initData = parseApiText<{
       uploadId: string;
       chunkSizeBytes: number;
       totalChunks: number;
-    }>(initRes, 'Could not initialize upload.');
+    }>(initRes, initText, 'Could not initialize upload.');
 
     uploadId = initData.uploadId;
     chunkSizeBytes = initData.chunkSizeBytes;
@@ -189,26 +299,76 @@ export async function uploadFileChunked(params: {
   }
 }
 
+function buildLocalStreamResponse(
+  localObj: StoredLocalObject,
+  download: boolean,
+  protectedView: boolean
+) {
+  return {
+    url: getOrCreateLocalBlobUrl(localObj),
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    allowDownload: true,
+    protectedView: !download && protectedView,
+    mimeType: localObj.mimeType,
+    sizeBytes: localObj.sizeBytes,
+  };
+}
+
 export async function requestSignedMediaUrl(
   fileId: string,
   download = false,
   protectedView = false
-): Promise<{ url: string; expiresAt: string; allowDownload: boolean; protectedView?: boolean; mimeType: string; sizeBytes: number }> {
+): Promise<{
+  url: string;
+  expiresAt: string;
+  allowDownload: boolean;
+  protectedView?: boolean;
+  mimeType: string;
+  sizeBytes: number;
+}> {
+  const hasBackend = await probeBackendHealth();
+  if (!hasBackend) {
+    const localObj = await getLocalObjectByFileId(fileId);
+    if (localObj) {
+      return buildLocalStreamResponse(localObj, download, protectedView);
+    }
+    throw new Error(
+      'This file is stored on the cloud server or another device. Open the live Workspace URL or Publish the app to stream it.'
+    );
+  }
+
   const res = await fetch(`/api/media/${encodeURIComponent(fileId)}/signed-url`, {
     method: 'POST',
     headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ download, protectedView }),
   });
+
+  if (res.status === 404) {
+    const localObj = await getLocalObjectByFileId(fileId);
+    if (localObj) {
+      return buildLocalStreamResponse(localObj, download, protectedView);
+    }
+  }
+
   return readApiJson(res, 'Unable to access file.');
 }
 
 export async function deleteServerMediaBinary(fileId: string): Promise<void> {
+  await deleteLocalObjectByFileId(fileId);
+  const hasBackend = await probeBackendHealth();
+  if (!hasBackend) return;
+
   const res = await fetch(`/api/media/${encodeURIComponent(fileId)}`, {
     method: 'DELETE',
     headers: await getAuthHeaders(),
   });
+  const text = await res.text();
+  if (isMissingBackendResponse(res, text)) {
+    backendAvailableCache = false;
+    return;
+  }
   if (!res.ok) {
-    await readApiJson(res, 'Unable to delete file from storage.');
+    parseApiText(res, text, 'Unable to delete file from storage.');
   }
 }
 
@@ -218,7 +378,19 @@ export async function createServerShareLink(params: {
   allowDownload: boolean;
   password?: string;
   expiresAt?: string;
-}): Promise<{ linkId: string; token: string; isPasswordProtected: boolean; allowDownload: boolean; expiresAt: string | null }> {
+}): Promise<{
+  linkId: string;
+  token: string;
+  isPasswordProtected: boolean;
+  allowDownload: boolean;
+  expiresAt: string | null;
+}> {
+  const hasBackend = await probeBackendHealth();
+  if (!hasBackend) {
+    throw new Error(
+      'Public share links require the full-stack server. Open the live Workspace URL or Publish the app to generate shareable links.'
+    );
+  }
   const res = await fetch('/api/shares/links', {
     method: 'POST',
     headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
@@ -228,12 +400,20 @@ export async function createServerShareLink(params: {
 }
 
 export async function revokeServerShareLink(token: string): Promise<void> {
+  const hasBackend = await probeBackendHealth();
+  if (!hasBackend) return;
+
   const res = await fetch(`/api/shares/links/${encodeURIComponent(token)}/revoke`, {
     method: 'POST',
     headers: await getAuthHeaders(),
   });
+  const text = await res.text();
+  if (isMissingBackendResponse(res, text)) {
+    backendAvailableCache = false;
+    return;
+  }
   if (!res.ok) {
-    await readApiJson(res, 'Failed to revoke share link.');
+    parseApiText(res, text, 'Failed to revoke share link.');
   }
 }
 
@@ -241,6 +421,12 @@ export async function updateServerShareLink(
   token: string,
   updates: { allowDownload?: boolean; isRevoked?: boolean; expiresAt?: string; password?: string }
 ): Promise<{ updated: boolean; isPasswordProtected: boolean }> {
+  const hasBackend = await probeBackendHealth();
+  if (!hasBackend) {
+    throw new Error(
+      'Updating public share links requires the full-stack server.'
+    );
+  }
   const res = await fetch(`/api/shares/links/${encodeURIComponent(token)}/update`, {
     method: 'POST',
     headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
@@ -255,21 +441,37 @@ export async function createServerPrivateShare(params: {
   recipientEmail: string;
   permission: 'view' | 'download';
 }): Promise<void> {
+  const hasBackend = await probeBackendHealth();
+  if (!hasBackend) return;
+
   const res = await fetch('/api/shares/private', {
     method: 'POST',
     headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(params),
   });
-  await readApiJson(res, 'Failed to save private share permission.');
+  const text = await res.text();
+  if (isMissingBackendResponse(res, text)) {
+    backendAvailableCache = false;
+    return;
+  }
+  parseApiText(res, text, 'Failed to save private share permission.');
 }
 
 export async function revokeServerPrivateShare(permId: string): Promise<void> {
+  const hasBackend = await probeBackendHealth();
+  if (!hasBackend) return;
+
   const res = await fetch(`/api/shares/private/${encodeURIComponent(permId)}/revoke`, {
     method: 'POST',
     headers: await getAuthHeaders(),
   });
+  const text = await res.text();
+  if (isMissingBackendResponse(res, text)) {
+    backendAvailableCache = false;
+    return;
+  }
   if (!res.ok) {
-    await readApiJson(res, 'Failed to revoke private share.');
+    parseApiText(res, text, 'Failed to revoke private share.');
   }
 }
 
@@ -287,11 +489,21 @@ export interface PublicSharePayload {
 }
 
 export async function fetchPublicShareMeta(token: string): Promise<PublicSharePayload> {
+  const hasBackend = await probeBackendHealth();
+  if (!hasBackend) {
+    throw new Error(
+      'Public share links require the full-stack server. Open the live Workspace URL or Publish the app to view shared links.'
+    );
+  }
   const res = await fetch(`/api/share/${encodeURIComponent(token)}`);
   return readApiJson(res, 'Share link unavailable.');
 }
 
 export async function verifyPublicSharePassword(token: string, password: string): Promise<PublicSharePayload> {
+  const hasBackend = await probeBackendHealth();
+  if (!hasBackend) {
+    throw new Error('Public share links require the full-stack server.');
+  }
   const res = await fetch(`/api/share/${encodeURIComponent(token)}/verify`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -319,6 +531,27 @@ export interface AdminServerMetrics {
 }
 
 export async function fetchAdminServerMetrics(): Promise<AdminServerMetrics> {
+  const hasBackend = await probeBackendHealth();
+  if (!hasBackend) {
+    return {
+      totalObjects: 0,
+      totalBytesStored: 0,
+      activeShareLinks: 0,
+      activePrivateShares: 0,
+      activeChunkUploads: 0,
+      uploadsRejected: 0,
+      quarantinedCount: 0,
+      rateLimitHits: 0,
+      recentEvents: [
+        {
+          id: 'static-preview',
+          timestamp: new Date().toISOString(),
+          type: 'info',
+          summary: 'Running in browser-local preview mode without the Express storage server.',
+        },
+      ],
+    };
+  }
   const res = await fetch('/api/admin/metrics', {
     headers: await getAuthHeaders(),
   });
@@ -326,32 +559,110 @@ export async function fetchAdminServerMetrics(): Promise<AdminServerMetrics> {
 }
 
 export async function publishToServerFeed(postId: string, fileId: string): Promise<void> {
+  const hasBackend = await probeBackendHealth();
+  const ownerUid = auth.currentUser?.uid || '';
+
+  if (!hasBackend) {
+    const localObj = await getLocalObjectByFileId(fileId);
+    if (!localObj) {
+      throw new Error('Media binary not found on this device. Upload this file again or open the live workspace.');
+    }
+    await linkLocalPostToFile(postId, fileId, ownerUid);
+    return;
+  }
+
   const res = await fetch('/api/feed/publish', {
     method: 'POST',
     headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ postId, fileId }),
   });
+
+  if (res.status === 404) {
+    const localObj = await getLocalObjectByFileId(fileId);
+    if (localObj) {
+      await linkLocalPostToFile(postId, fileId, ownerUid);
+      return;
+    }
+  }
+
   await readApiJson(res, 'Could not publish media to feed.');
 }
 
 export async function deleteServerFeedPost(postId: string): Promise<void> {
+  await unlinkLocalPost(postId);
+  const hasBackend = await probeBackendHealth();
+  if (!hasBackend) return;
+
   const res = await fetch(`/api/feed/${encodeURIComponent(postId)}`, {
     method: 'DELETE',
     headers: await getAuthHeaders(),
   });
+  const text = await res.text();
+  if (isMissingBackendResponse(res, text)) {
+    backendAvailableCache = false;
+    return;
+  }
   if (!res.ok) {
-    await readApiJson(res, 'Could not remove feed post.');
+    parseApiText(res, text, 'Could not remove feed post.');
   }
 }
 
 export async function requestFeedStreamUrl(
-  postId: string
-): Promise<{ url: string; expiresAt: string; allowDownload: boolean; protectedView: boolean; mimeType: string; sizeBytes: number }> {
+  postId: string,
+  fileId?: string
+): Promise<{
+  url: string;
+  expiresAt: string;
+  allowDownload: boolean;
+  protectedView: boolean;
+  mimeType: string;
+  sizeBytes: number;
+}> {
+  const resolveLocal = async () => {
+    const byPost = await getLocalObjectByPostId(postId);
+    if (byPost) return byPost;
+    if (fileId) return getLocalObjectByFileId(fileId);
+    return null;
+  };
+
+  const hasBackend = await probeBackendHealth();
+  if (!hasBackend) {
+    const localObj = await resolveLocal();
+    if (localObj) {
+      return {
+        url: getOrCreateLocalBlobUrl(localObj),
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+        allowDownload: false,
+        protectedView: true,
+        mimeType: localObj.mimeType,
+        sizeBytes: localObj.sizeBytes,
+      };
+    }
+    throw new Error(
+      'This post was uploaded on the server or another device. Open the live Workspace URL or Publish the app to stream it.'
+    );
+  }
+
   const res = await fetch(`/api/feed/${encodeURIComponent(postId)}/stream-url`, {
     method: 'POST',
     headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({}),
   });
+
+  if (res.status === 404) {
+    const localObj = await resolveLocal();
+    if (localObj) {
+      return {
+        url: getOrCreateLocalBlobUrl(localObj),
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+        allowDownload: false,
+        protectedView: true,
+        mimeType: localObj.mimeType,
+        sizeBytes: localObj.sizeBytes,
+      };
+    }
+  }
+
   return readApiJson(res, 'Unable to stream feed media.');
 }
 
@@ -368,6 +679,10 @@ export async function fetchAdminBackups(): Promise<{
   driver: string;
   snapshots: BackupSnapshotSummary[];
 }> {
+  const hasBackend = await probeBackendHealth();
+  if (!hasBackend) {
+    return { driver: 'browser-local-preview', snapshots: [] };
+  }
   const res = await fetch('/api/admin/backups', {
     headers: await getAuthHeaders(),
   });
@@ -375,6 +690,10 @@ export async function fetchAdminBackups(): Promise<{
 }
 
 export async function createAdminBackupSnapshot(): Promise<BackupSnapshotSummary> {
+  const hasBackend = await probeBackendHealth();
+  if (!hasBackend) {
+    throw new Error('Server backup snapshots require the full-stack backend server.');
+  }
   const res = await fetch('/api/admin/backups', {
     method: 'POST',
     headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
@@ -388,6 +707,10 @@ export async function createAdminBackupSnapshot(): Promise<BackupSnapshotSummary
 }
 
 export async function fetchAdminStorageExport(): Promise<unknown> {
+  const hasBackend = await probeBackendHealth();
+  if (!hasBackend) {
+    throw new Error('Storage manifest export requires the full-stack backend server.');
+  }
   const res = await fetch('/api/admin/exports/storage', {
     headers: await getAuthHeaders(),
   });

@@ -124,7 +124,7 @@ function ExploreGridTile({
   useEffect(() => {
     if (!visible || previewUrl) return;
     let active = true;
-    requestFeedStreamUrl(post.id)
+    requestFeedStreamUrl(post.id, post.fileId)
       .then((res) => {
         if (active) setPreviewUrl(res.url);
       })
@@ -132,7 +132,7 @@ function ExploreGridTile({
     return () => {
       active = false;
     };
-  }, [visible, previewUrl, post.id]);
+  }, [visible, previewUrl, post.id, post.fileId]);
 
   useEffect(() => {
     if (post.mediaType !== 'image' || !previewUrl) return;
@@ -281,7 +281,7 @@ function FeedCard({
     setStreamUrl('');
     setStreamError('');
 
-    requestFeedStreamUrl(post.id)
+    requestFeedStreamUrl(post.id, post.fileId)
       .then((res) => {
         if (active) setStreamUrl(res.url);
       })
@@ -294,7 +294,7 @@ function FeedCard({
     return () => {
       active = false;
     };
-  }, [post.id, streamTick]);
+  }, [post.id, post.fileId, streamTick]);
 
   const isOwner = post.ownerId === currentUser.uid;
   const canDelete = isOwner || currentUser.role === 'admin';
