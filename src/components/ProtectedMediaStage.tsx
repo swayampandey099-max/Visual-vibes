@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Maximize2,
   Minimize2,
   Pause,
   Play,
+  RotateCw,
   ShieldCheck,
   Volume2,
   VolumeX,
@@ -23,13 +25,20 @@ interface ProtectedMediaStageProps {
   enableGlobalGuards?: boolean;
   enablePrivacyShield?: boolean;
   onDoubleTapLike?: () => void;
+  onRetryStream?: () => void;
 }
+
+const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2] as const;
 
 function formatDuration(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
   const total = Math.floor(seconds);
-  const mins = Math.floor(total / 60);
+  const hrs = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
   const secs = total % 60;
+  if (hrs > 0) {
+    return `${hrs}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  }
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
@@ -45,6 +54,7 @@ export function ProtectedMediaStage({
   enableGlobalGuards = false,
   enablePrivacyShield = false,
   onDoubleTapLike,
+  onRetryStream,
 }: ProtectedMediaStageProps) {
   const { notify } = useToast();
   const stageRef = useRef<HTMLDivElement>(null);
@@ -54,15 +64,30 @@ export function ProtectedMediaStage({
 
   const [imageReady, setImageReady] = useState(false);
   const [imageError, setImageError] = useState('');
+  const [mediaError, setMediaError] = useState('');
+  const [pdfLoaded, setPdfLoaded] = useState(false);
   const [isBlurred, setIsBlurred] = useState(false);
 
   // Video & Audio custom controls state
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(0.9);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Reset playback and error state whenever media source changes
+  useEffect(() => {
+    setPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
+    setPlaybackRate(1);
+    setMediaError('');
+    setImageError('');
+    setImageReady(false);
+    setPdfLoaded(false);
+  }, [src, mediaType, protectedView]);
 
   // Render protected images directly onto a watermarked canvas (no saveable <img src>)
   useEffect(() => {
@@ -160,6 +185,46 @@ export function ProtectedMediaStage({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [protectedView, enableGlobalGuards, notify]);
 
+  // YouTube-style playback shortcuts when viewer stage is open (!compact)
+  useEffect(() => {
+    if (compact || (mediaType !== 'video' && mediaType !== 'audio')) return;
+    function onMediaShortcut(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = mediaType === 'video' ? videoRef.current : audioRef.current;
+      if (!el) return;
+
+      const key = e.key.toLowerCase();
+      if (key === ' ' || key === 'k') {
+        e.preventDefault();
+        togglePlayback(el);
+      } else if (key === 'j') {
+        e.preventDefault();
+        handleSeek(el, Math.max(0, el.currentTime - 10));
+      } else if (key === 'l') {
+        e.preventDefault();
+        handleSeek(el, Math.min(el.duration || el.currentTime + 10, el.currentTime + 10));
+      } else if (key === 'm') {
+        e.preventDefault();
+        handleMuteToggle(el);
+      } else if (key === 'f' && mediaType === 'video') {
+        e.preventDefault();
+        handleToggleFullscreen();
+      }
+    }
+    window.addEventListener('keydown', onMediaShortcut);
+    return () => window.removeEventListener('keydown', onMediaShortcut);
+  });
+
   // Privacy shield on tab switch / window unfocus
   useEffect(() => {
     if (!protectedView || !enablePrivacyShield) return;
@@ -218,13 +283,29 @@ export function ProtectedMediaStage({
     setMuted(val === 0);
   }
 
+  function handleCycleSpeed(el: HTMLMediaElement | null) {
+    const idx = PLAYBACK_RATES.indexOf(playbackRate as (typeof PLAYBACK_RATES)[number]);
+    const nextRate = PLAYBACK_RATES[(idx + 1) % PLAYBACK_RATES.length];
+    setPlaybackRate(nextRate);
+    if (el) {
+      el.playbackRate = nextRate;
+    }
+  }
+
   function handleToggleFullscreen() {
-    if (!stageRef.current) return;
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => undefined);
-    } else {
-      stageRef.current.requestFullscreen().catch(() => undefined);
+      return;
     }
+    if (stageRef.current?.requestFullscreen) {
+      stageRef.current.requestFullscreen().catch(() => {
+        const video = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+        video?.webkitEnterFullscreen?.();
+      });
+      return;
+    }
+    const video = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+    video?.webkitEnterFullscreen?.();
   }
 
   const protectedHandlers = {
@@ -263,7 +344,19 @@ export function ProtectedMediaStage({
             />
           )}
           {imageError && (
-            <div className="py-16 px-6 text-center text-xs text-rose-300">{imageError}</div>
+            <div className="py-16 px-6 text-center space-y-3">
+              <p className="text-xs text-rose-300">{imageError}</p>
+              {onRetryStream && (
+                <button
+                  type="button"
+                  onClick={onRetryStream}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/80 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  <span>Reload preview</span>
+                </button>
+              )}
+            </div>
           )}
           <canvas
             ref={canvasRef}
@@ -280,16 +373,33 @@ export function ProtectedMediaStage({
       )}
 
       {mediaType === 'image' && !protectedView && (
-        <img
-          src={src}
-          alt={title}
-          referrerPolicy="no-referrer"
-          onDoubleClick={onDoubleTapLike}
-          style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
-          className={`${
-            compact ? 'w-full max-h-[540px]' : 'max-h-[78vh] w-auto'
-          } object-contain rounded-lg transition-transform duration-150`}
-        />
+        imageError ? (
+          <div className="py-16 px-6 text-center space-y-3">
+            <p className="text-xs text-rose-300">{imageError}</p>
+            {onRetryStream && (
+              <button
+                type="button"
+                onClick={onRetryStream}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/80 text-xs font-medium text-slate-200 hover:bg-slate-800"
+              >
+                <RotateCw className="h-3.5 w-3.5" />
+                <span>Reload image</span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <img
+            src={src}
+            alt={title}
+            referrerPolicy="no-referrer"
+            onDoubleClick={onDoubleTapLike}
+            onError={() => setImageError('Could not load image preview.')}
+            style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
+            className={`${
+              compact ? 'w-full max-h-[540px]' : 'max-h-[78vh] w-auto'
+            } object-contain rounded-lg transition-transform duration-150`}
+          />
+        )
       )}
 
       {/* VIDEO — Custom no-download player with drifting watermark */}
@@ -299,26 +409,54 @@ export function ProtectedMediaStage({
             compact ? 'max-h-[540px]' : 'max-w-5xl max-h-[78vh]'
           } bg-black rounded-lg overflow-hidden`}
         >
-          <video
-            ref={videoRef}
-            src={src}
-            playsInline
-            preload="metadata"
-            controls={!protectedView}
-            controlsList="nodownload noplaybackrate noremoteplayback"
-            disablePictureInPicture={protectedView}
-            disableRemotePlayback={protectedView}
-            onPlay={() => setPlaying(true)}
-            onPause={() => setPlaying(false)}
-            onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-            onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
-            onEnded={() => setPlaying(false)}
-            className={`vv-protected-media w-full ${
-              compact ? 'max-h-[500px]' : 'max-h-[72vh]'
-            } bg-black`}
-          />
+          {mediaError ? (
+            <div className="py-20 px-6 flex flex-col items-center justify-center text-center bg-[#0B0E17] text-slate-200">
+              <AlertTriangle className="h-7 w-7 text-amber-400 mb-2.5" />
+              <p className="text-sm font-medium">{mediaError}</p>
+              <p className="text-xs text-slate-400 mt-1">
+                {onRetryStream ? 'Refresh the signed stream to continue watching.' : 'Check your connection and try again.'}
+              </p>
+              {onRetryStream && (
+                <button
+                  type="button"
+                  onClick={onRetryStream}
+                  className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#D96B0F] hover:bg-[#BE5B09] text-xs font-semibold text-white transition-colors"
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  <span>Refresh stream</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <video
+              ref={videoRef}
+              src={src}
+              playsInline
+              preload="metadata"
+              controls={!protectedView}
+              controlsList="nodownload noremoteplayback"
+              disablePictureInPicture={protectedView}
+              disableRemotePlayback={protectedView}
+              onPlay={() => setPlaying(true)}
+              onPause={() => setPlaying(false)}
+              onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+              onLoadedMetadata={(e) => {
+                setDuration(e.currentTarget.duration);
+                e.currentTarget.volume = volume;
+                e.currentTarget.playbackRate = playbackRate;
+              }}
+              onError={() => {
+                setPlaying(false);
+                setMediaError('Video stream interrupted or expired.');
+              }}
+              onEnded={() => setPlaying(false)}
+              className={`vv-protected-media w-full ${
+                compact ? 'max-h-[500px]' : 'max-h-[72vh]'
+              } bg-black`}
+            />
+          )}
 
-          {protectedView && (
+          {protectedView && !mediaError && (
             <>
               {/* Transparent click shield preventing native context save */}
               <button
@@ -344,7 +482,7 @@ export function ProtectedMediaStage({
               </div>
 
               {/* Custom toolbar (no download control) */}
-              <div className="relative z-20 px-3 py-2 bg-[#0B0E17]/95 border-t border-slate-800 flex items-center gap-3 text-slate-100">
+              <div className="relative z-20 px-3 py-2 bg-[#0B0E17]/95 border-t border-slate-800 flex items-center gap-2 sm:gap-3 text-slate-100">
                 <button
                   type="button"
                   onClick={() => togglePlayback(videoRef.current)}
@@ -372,6 +510,15 @@ export function ProtectedMediaStage({
                 <span className="font-mono text-[11px] tabular-nums text-slate-400 shrink-0">
                   {formatDuration(duration)}
                 </span>
+
+                <button
+                  type="button"
+                  onClick={() => handleCycleSpeed(videoRef.current)}
+                  aria-label={`Playback speed ${playbackRate}x`}
+                  className="px-2 py-1 rounded hover:bg-slate-800 font-mono text-[11px] text-slate-300 shrink-0"
+                >
+                  {playbackRate}x
+                </button>
 
                 <button
                   type="button"
@@ -426,7 +573,15 @@ export function ProtectedMediaStage({
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
             onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-            onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+            onLoadedMetadata={(e) => {
+              setDuration(e.currentTarget.duration);
+              e.currentTarget.volume = volume;
+              e.currentTarget.playbackRate = playbackRate;
+            }}
+            onError={() => {
+              setPlaying(false);
+              setMediaError('Audio stream interrupted or expired.');
+            }}
             onEnded={() => setPlaying(false)}
             className="hidden"
           />
@@ -451,54 +606,82 @@ export function ProtectedMediaStage({
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => togglePlayback(audioRef.current)}
-              aria-label={playing ? 'Pause audio' : 'Play audio'}
-              className="h-10 w-10 rounded-full bg-[#D96B0F] hover:bg-[#BE5B09] text-white flex items-center justify-center shrink-0 transition-colors"
-            >
-              {playing ? (
-                <Pause className="h-4 w-4" />
-              ) : (
-                <Play className="h-4 w-4 ml-0.5 fill-white" />
+          {mediaError ? (
+            <div className="py-4 flex items-center justify-between gap-3 text-xs text-rose-300">
+              <span>{mediaError}</span>
+              {onRetryStream && (
+                <button
+                  type="button"
+                  onClick={onRetryStream}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 shrink-0"
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  <span>Retry</span>
+                </button>
               )}
-            </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2.5 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => togglePlayback(audioRef.current)}
+                aria-label={playing ? 'Pause audio' : 'Play audio'}
+                className="h-10 w-10 rounded-full bg-[#D96B0F] hover:bg-[#BE5B09] text-white flex items-center justify-center shrink-0 transition-colors"
+              >
+                {playing ? (
+                  <Pause className="h-4 w-4" />
+                ) : (
+                  <Play className="h-4 w-4 ml-0.5 fill-white" />
+                )}
+              </button>
 
-            <span className="font-mono text-[11px] tabular-nums text-slate-300 shrink-0">
-              {formatDuration(currentTime)}
-            </span>
+              <span className="font-mono text-[11px] tabular-nums text-slate-300 shrink-0">
+                {formatDuration(currentTime)}
+              </span>
 
-            <input
-              type="range"
-              min={0}
-              max={duration || 1}
-              step={0.1}
-              value={Math.min(currentTime, duration || 1)}
-              onChange={(e) => handleSeek(audioRef.current, Number(e.target.value))}
-              aria-label="Seek audio"
-              className="flex-1 h-1 accent-[#D96B0F] cursor-pointer"
-            />
+              <input
+                type="range"
+                min={0}
+                max={duration || 1}
+                step={0.1}
+                value={Math.min(currentTime, duration || 1)}
+                onChange={(e) => handleSeek(audioRef.current, Number(e.target.value))}
+                aria-label="Seek audio"
+                className="flex-1 h-1 accent-[#D96B0F] cursor-pointer"
+              />
 
-            <span className="font-mono text-[11px] tabular-nums text-slate-400 shrink-0">
-              {formatDuration(duration)}
-            </span>
+              <span className="font-mono text-[11px] tabular-nums text-slate-400 shrink-0">
+                {formatDuration(duration)}
+              </span>
 
-            <button
-              type="button"
-              onClick={() => handleMuteToggle(audioRef.current)}
-              aria-label={muted ? 'Unmute' : 'Mute'}
-              className="p-1.5 rounded hover:bg-slate-800 shrink-0"
-            >
-              {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => handleCycleSpeed(audioRef.current)}
+                aria-label={`Playback speed ${playbackRate}x`}
+                className="px-2 py-1 rounded hover:bg-slate-800 font-mono text-[11px] text-slate-300 shrink-0"
+              >
+                {playbackRate}x
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleMuteToggle(audioRef.current)}
+                aria-label={muted ? 'Unmute' : 'Mute'}
+                className="p-1.5 rounded hover:bg-slate-800 shrink-0"
+              >
+                {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
       {/* PDF — Hidden toolbar & print shield */}
       {mediaType === 'pdf' && (
         <div className={`relative w-full ${compact ? 'h-[420px]' : 'max-w-5xl h-[80vh]'}`}>
+          {!pdfLoaded && (
+            <div className="absolute inset-0 rounded-lg bg-slate-200/40 dark:bg-[#171E30] animate-pulse pointer-events-none" />
+          )}
           <iframe
             src={
               protectedView
@@ -506,6 +689,7 @@ export function ProtectedMediaStage({
                 : src
             }
             title={title}
+            onLoad={() => setPdfLoaded(true)}
             className="vv-protected-media w-full h-full rounded-lg bg-white border border-slate-700"
           />
           {protectedView && (

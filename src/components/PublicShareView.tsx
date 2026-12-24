@@ -21,6 +21,7 @@ export function PublicShareView({ token, onGoHome }: PublicShareViewProps) {
   const [password, setPassword] = useState('');
   const [unlocking, setUnlocking] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -39,7 +40,7 @@ export function PublicShareView({ token, onGoHome }: PublicShareViewProps) {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, refreshTick]);
 
   async function handleUnlock(e: FormEvent) {
     e.preventDefault();
@@ -188,6 +189,7 @@ export function PublicShareView({ token, onGoHome }: PublicShareViewProps) {
 
             <div className="bg-slate-100 dark:bg-[#0B0E17] min-h-[420px] flex items-center justify-center p-4 overflow-auto">
               <ProtectedMediaStage
+                key={`${data.streamUrl}-${refreshTick}`}
                 src={data.streamUrl}
                 mediaType={data.mediaType}
                 title={data.fileName}
@@ -197,6 +199,7 @@ export function PublicShareView({ token, onGoHome }: PublicShareViewProps) {
                 zoom={zoom}
                 enableGlobalGuards={data.protectedView ?? !data.allowDownload}
                 enablePrivacyShield={data.protectedView ?? !data.allowDownload}
+                onRetryStream={() => setRefreshTick((n) => n + 1)}
               />
             </div>
           </div>

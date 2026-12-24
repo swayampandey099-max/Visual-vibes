@@ -7,6 +7,7 @@
  * and makes future database migrations straightforward.
  */
 export * from '../../lib/firestoreService';
+export { getReadableErrorMessage } from '../../lib/firebase';
 export {
   buildAdminDatabaseExport,
   buildUserDatabaseExport,

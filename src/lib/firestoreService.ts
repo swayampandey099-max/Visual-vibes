@@ -209,10 +209,10 @@ export async function updateUserProfile(
       ...updates,
       updatedAt: serverTimestamp(),
     });
-    if (updates.displayName || updates.handle || updates.photoURL !== undefined) {
+    if (updates.displayName !== undefined || updates.handle !== undefined || updates.photoURL !== undefined) {
       await updateDoc(doc(db, 'publicProfiles', uid), {
-        ...(updates.displayName ? { displayName: updates.displayName.slice(0, 100) } : {}),
-        ...(updates.handle ? { handle: updates.handle.slice(0, 60) } : {}),
+        ...(updates.displayName !== undefined ? { displayName: updates.displayName.slice(0, 100) } : {}),
+        ...(updates.handle !== undefined ? { handle: updates.handle.slice(0, 60) } : {}),
         ...(updates.photoURL !== undefined ? { photoURL: updates.photoURL.slice(0, 500) } : {}),
         updatedAt: serverTimestamp(),
       });
@@ -886,7 +886,7 @@ export async function getPostLikeState(
   userId: string
 ): Promise<{ count: number; liked: boolean }> {
   try {
-    const snap = await getDocs(collection(db, 'feedPosts', postId, 'likes'));
+    const snap = await getDocs(query(collection(db, 'feedPosts', postId, 'likes'), limit(500)));
     const liked = snap.docs.some((d) => d.id === userId);
     return { count: snap.size, liked };
   } catch {

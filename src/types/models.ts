@@ -266,6 +266,7 @@ export interface ActiveUploadTask {
   localId: string;
   file: File;
   fileName: string;
+  folderId?: string;
   sizeBytes: number;
   bytesUploaded: number;
   progress: number;

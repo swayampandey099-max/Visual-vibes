@@ -44,19 +44,23 @@ export function MediaViewerModal({
   const [error, setError] = useState('');
   const [streamUrl, setStreamUrl] = useState('');
   const [allowDownload, setAllowDownload] = useState(false);
-  const [protectedView, setProtectedView] = useState(!canManage);
+  const [ownerProtectedPreview, setOwnerProtectedPreview] = useState(false);
+  const [serverProtectedView, setServerProtectedView] = useState(!canManage);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [showReport, setShowReport] = useState(false);
   const [reportReason, setReportReason] = useState('Inappropriate content');
   const [reportDetails, setReportDetails] = useState('');
   const [submittingReport, setSubmittingReport] = useState(false);
 
+  const effectiveProtectedView = canManage ? ownerProtectedPreview : serverProtectedView;
   const currentIdx = file ? filesList.findIndex((f) => f.id === file.id) : -1;
   const hasPrev = currentIdx > 0;
   const hasNext = currentIdx >= 0 && currentIdx < filesList.length - 1;
 
   useEffect(() => {
-    setProtectedView(!canManage);
+    setOwnerProtectedPreview(false);
+    setServerProtectedView(!canManage);
   }, [canManage, file?.id]);
 
   useEffect(() => {
@@ -68,11 +72,13 @@ export function MediaViewerModal({
     setZoom(1);
     setShowReport(false);
 
-    requestSignedMediaUrl(file.id, false, protectedView)
+    const requestedProtected = canManage ? ownerProtectedPreview : false;
+    requestSignedMediaUrl(file.id, false, requestedProtected)
       .then((res) => {
         if (!active) return;
         setStreamUrl(res.url);
         setAllowDownload(res.allowDownload);
+        setServerProtectedView(Boolean(res.protectedView ?? !res.allowDownload));
         if (canManage) {
           touchMediaFileAccess(file.id).catch(() => undefined);
         }
@@ -88,12 +94,26 @@ export function MediaViewerModal({
     return () => {
       active = false;
     };
-  }, [file, canManage, protectedView]);
+  }, [file, canManage, ownerProtectedPreview, refreshTick]);
 
   useEffect(() => {
     if (!file) return;
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (showReport) setShowReport(false);
+        else onClose();
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
       if (e.key === 'ArrowLeft' && hasPrev && onNavigate) {
         onNavigate(filesList[currentIdx - 1]);
       }
@@ -103,7 +123,7 @@ export function MediaViewerModal({
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [file, hasPrev, hasNext, currentIdx, filesList, onNavigate, onClose]);
+  }, [file, showReport, hasPrev, hasNext, currentIdx, filesList, onNavigate, onClose]);
 
   if (!file) return null;
 
@@ -198,16 +218,16 @@ export function MediaViewerModal({
           {canManage && (
             <button
               type="button"
-              onClick={() => setProtectedView((v) => !v)}
+              onClick={() => setOwnerProtectedPreview((v) => !v)}
               title="Toggle protected watermarked viewer preview"
               className={`hidden md:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
-                protectedView
+                ownerProtectedPreview
                   ? 'border-[#0891B2] bg-[#0891B2]/15 text-[#22D3EE]'
                   : 'border-slate-700 text-slate-300 hover:bg-slate-800'
               }`}
             >
               <ShieldCheck className="h-3.5 w-3.5" />
-              <span>{protectedView ? 'Protected View' : 'Owner View'}</span>
+              <span>{ownerProtectedPreview ? 'Protected View' : 'Owner View'}</span>
             </button>
           )}
 
@@ -222,7 +242,7 @@ export function MediaViewerModal({
             </button>
           )}
 
-          {allowDownload && !protectedView && (
+          {allowDownload && !effectiveProtectedView && (
             <button
               type="button"
               onClick={handleDownload}
@@ -282,22 +302,31 @@ export function MediaViewerModal({
         )}
 
         {!loading && error && (
-          <div className="max-w-md rounded-xl border border-rose-800/70 bg-rose-950/50 p-6 text-center">
+          <div className="max-w-md rounded-xl border border-rose-800/70 bg-rose-950/50 p-6 text-center space-y-3">
             <p className="text-sm text-rose-200">{error}</p>
+            <button
+              type="button"
+              onClick={() => setRefreshTick((n) => n + 1)}
+              className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100"
+            >
+              Try again
+            </button>
           </div>
         )}
 
         {!loading && !error && streamUrl && (
           <ProtectedMediaStage
+            key={`${file.id}-${effectiveProtectedView}-${refreshTick}`}
             src={streamUrl}
             mediaType={file.mediaType}
             title={file.name}
             mimeType={file.mimeType}
-            protectedView={protectedView}
+            protectedView={effectiveProtectedView}
             watermarkLabel={currentUserEmail}
             zoom={zoom}
-            enableGlobalGuards={protectedView}
-            enablePrivacyShield={protectedView}
+            enableGlobalGuards={effectiveProtectedView}
+            enablePrivacyShield={effectiveProtectedView}
+            onRetryStream={() => setRefreshTick((n) => n + 1)}
           />
         )}
 

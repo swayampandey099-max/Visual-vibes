@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bookmark,
@@ -10,9 +10,13 @@ import {
   Flag,
   Heart,
   LayoutGrid,
+  Maximize2,
   MessageCircle,
+  Play,
   Plus,
+  RotateCw,
   Rows3,
+  Search,
   Send,
   Trash2,
   X,
@@ -30,13 +34,14 @@ import {
   deletePostComment,
   getPostLikeState,
   getPostSavedState,
+  getReadableErrorMessage,
   listFeedPosts,
   listPostComments,
   makeSafeId,
   togglePostLike,
   togglePostSave,
 } from '../services/database';
-import { formatBytes } from '../shared/mediaConfig';
+import { formatBytes, type MediaCategory } from '../shared/mediaConfig';
 import type {
   FeedCommentItem,
   FeedPostItem,
@@ -64,6 +69,8 @@ interface PostEngagementState {
   commentsLoaded: boolean;
 }
 
+type FeedFilterTab = 'all' | MediaCategory | 'saved';
+
 function relativeTime(ms?: number): string {
   if (!ms) return 'Just now';
   const diff = Math.max(0, Date.now() - ms);
@@ -76,10 +83,165 @@ function relativeTime(ms?: number): string {
   return `${days}d ago`;
 }
 
+function MediaBadgeIcon({ type }: { type: FeedPostItem['mediaType'] }) {
+  if (type === 'image') return <FileImage className="h-7 w-7 text-[#22D3EE]" />;
+  if (type === 'video') return <FileVideo className="h-7 w-7 text-[#F59E0B]" />;
+  if (type === 'audio') return <FileAudio className="h-7 w-7 text-emerald-400" />;
+  return <FileText className="h-7 w-7 text-slate-300" />;
+}
+
+function ExploreGridTile({
+  post,
+  engagement,
+  onSelect,
+}: {
+  post: FeedPostItem;
+  engagement: PostEngagementState;
+  onSelect: () => void;
+}) {
+  const tileRef = useRef<HTMLButtonElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [canvasReady, setCanvasReady] = useState(false);
+
+  useEffect(() => {
+    const el = tileRef.current;
+    if (!el || (post.mediaType !== 'image' && post.mediaType !== 'video')) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '120px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [post.mediaType]);
+
+  useEffect(() => {
+    if (!visible || previewUrl) return;
+    let active = true;
+    requestFeedStreamUrl(post.id)
+      .then((res) => {
+        if (active) setPreviewUrl(res.url);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [visible, previewUrl, post.id]);
+
+  useEffect(() => {
+    if (post.mediaType !== 'image' || !previewUrl) return;
+    let active = true;
+    const controller = new AbortController();
+    fetch(previewUrl, { signal: controller.signal, credentials: 'same-origin' })
+      .then((res) => (res.ok ? res.blob() : Promise.reject(new Error('Preview failed'))))
+      .then((blob) => {
+        if (!active) return;
+        const tempUrl = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(tempUrl);
+          if (!active || !canvasRef.current) return;
+          const canvas = canvasRef.current;
+          const size = 480;
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
+          const scale = Math.max(size / (img.naturalWidth || size), size / (img.naturalHeight || size));
+          const dw = (img.naturalWidth || size) * scale;
+          const dh = (img.naturalHeight || size) * scale;
+          ctx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
+          setCanvasReady(true);
+        };
+        img.onerror = () => URL.revokeObjectURL(tempUrl);
+        img.src = tempUrl;
+      })
+      .catch(() => undefined);
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [previewUrl, post.mediaType]);
+
+  return (
+    <button
+      ref={tileRef}
+      type="button"
+      onClick={onSelect}
+      onContextMenu={(e) => e.preventDefault()}
+      className="group relative aspect-square rounded-xl border border-slate-200 dark:border-[#232D45] bg-[#111624] overflow-hidden text-left hover:border-[#0891B2] transition-colors"
+    >
+      {post.mediaType === 'image' ? (
+        <>
+          <canvas
+            ref={canvasRef}
+            aria-label={post.caption || post.fileName}
+            className={`vv-protected-media absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 ${
+              canvasReady ? 'block' : 'hidden'
+            }`}
+          />
+          {!canvasReady && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center p-5 bg-gradient-to-br from-[#131A2C] to-[#0B0E17]">
+              <MediaBadgeIcon type={post.mediaType} />
+            </div>
+          )}
+        </>
+      ) : previewUrl && post.mediaType === 'video' ? (
+        <video
+          src={previewUrl}
+          muted
+          playsInline
+          preload="metadata"
+          controlsList="nodownload"
+          onContextMenu={(e) => e.preventDefault()}
+          className="vv-protected-media absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+        />
+      ) : (
+        <div className="absolute inset-0 flex flex-col items-center justify-center p-5 bg-gradient-to-br from-[#131A2C] to-[#0B0E17]">
+          <MediaBadgeIcon type={post.mediaType} />
+        </div>
+      )}
+
+      {post.mediaType === 'video' && (
+        <span className="absolute top-3 right-3 z-10 h-8 w-8 rounded-full bg-black/60 border border-white/20 text-white flex items-center justify-center backdrop-blur-xs">
+          <Play className="h-3.5 w-3.5 fill-white ml-0.5" />
+        </span>
+      )}
+
+      <div className="absolute inset-x-0 bottom-0 z-10 p-4 bg-gradient-to-t from-black/90 via-black/60 to-transparent">
+        <p className="text-sm font-semibold text-white line-clamp-1">
+          {post.caption || post.fileName}
+        </p>
+        <div className="mt-1 flex items-center justify-between gap-2 text-xs text-slate-300">
+          <span className="truncate">{post.ownerDisplayName}</span>
+          <span className="inline-flex items-center gap-3 shrink-0 tabular-nums">
+            <span className="inline-flex items-center gap-1">
+              <Heart className={`h-3.5 w-3.5 ${engagement.liked ? 'fill-rose-500 text-rose-500' : ''}`} />
+              {engagement.likeCount}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <MessageCircle className="h-3.5 w-3.5" />
+              {engagement.comments.length}
+            </span>
+          </span>
+        </div>
+      </div>
+    </button>
+  );
+}
+
 function FeedCard({
   post,
   currentUser,
   engagement,
+  isTheater = false,
   onToggleLike,
   onToggleSave,
   onLoadComments,
@@ -87,11 +249,14 @@ function FeedCard({
   onDeleteComment,
   onDeletePost,
   onReportPost,
+  onSelectTag,
+  onOpenTheater,
   onMessageCreator,
 }: {
   post: FeedPostItem;
   currentUser: UserProfile;
   engagement: PostEngagementState;
+  isTheater?: boolean;
   onToggleLike: (post: FeedPostItem) => void;
   onToggleSave: (post: FeedPostItem) => void;
   onLoadComments: (postId: string) => void;
@@ -99,11 +264,14 @@ function FeedCard({
   onDeleteComment: (postId: string, commentId: string) => Promise<void>;
   onDeletePost: (post: FeedPostItem) => void;
   onReportPost: (post: FeedPostItem) => void;
+  onSelectTag?: (tag: string) => void;
+  onOpenTheater?: (post: FeedPostItem) => void;
   onMessageCreator?: (creator: PublicProfileItem) => void;
 }) {
   const [streamUrl, setStreamUrl] = useState('');
   const [streamError, setStreamError] = useState('');
-  const [showComments, setShowComments] = useState(false);
+  const [streamTick, setStreamTick] = useState(0);
+  const [showComments, setShowComments] = useState(isTheater);
   const [commentText, setCommentText] = useState('');
   const [postingComment, setPostingComment] = useState(false);
   const [burstKey, setBurstKey] = useState(0);
@@ -119,14 +287,14 @@ function FeedCard({
       })
       .catch((err) => {
         if (active) {
-          setStreamError(err instanceof Error ? err.message : 'Protected preview unavailable.');
+          setStreamError(getReadableErrorMessage(err, 'Protected preview unavailable.'));
         }
       });
 
     return () => {
       active = false;
     };
-  }, [post.id]);
+  }, [post.id, streamTick]);
 
   const isOwner = post.ownerId === currentUser.uid;
   const canDelete = isOwner || currentUser.role === 'admin';
@@ -178,7 +346,18 @@ function FeedCard({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {!isTheater && onOpenTheater && (
+            <button
+              type="button"
+              onClick={() => onOpenTheater(post)}
+              aria-label="Open theater view"
+              title="Theater view"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-[#0891B2] dark:hover:text-[#22D3EE] hover:bg-slate-100 dark:hover:bg-[#171E30]"
+            >
+              <Maximize2 className="h-4 w-4" />
+            </button>
+          )}
           {canDelete ? (
             <button
               type="button"
@@ -207,18 +386,30 @@ function FeedCard({
           <div className="w-full aspect-[4/3] bg-slate-800/40 animate-pulse" />
         )}
         {streamError && (
-          <div className="py-16 px-6 text-center text-xs text-slate-400">{streamError}</div>
+          <div className="py-16 px-6 text-center space-y-3">
+            <p className="text-xs text-slate-400">{streamError}</p>
+            <button
+              type="button"
+              onClick={() => setStreamTick((n) => n + 1)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-xs font-medium text-slate-200 hover:bg-slate-800"
+            >
+              <RotateCw className="h-3.5 w-3.5" />
+              <span>Retry preview</span>
+            </button>
+          </div>
         )}
         {streamUrl && (
           <ProtectedMediaStage
+            key={`${post.id}-${streamTick}-${isTheater}`}
             src={streamUrl}
             mediaType={post.mediaType}
             title={post.fileName}
             mimeType={post.mimeType}
             protectedView
-            compact
+            compact={!isTheater}
             watermarkLabel={currentUser.email}
             onDoubleTapLike={handleDoubleTapLike}
+            onRetryStream={() => setStreamTick((n) => n + 1)}
           />
         )}
 
@@ -310,9 +501,18 @@ function FeedCard({
             {post.caption || post.fileName}
           </p>
           {post.tags && post.tags.length > 0 && (
-            <p className="text-xs text-[#0891B2] dark:text-[#22D3EE]">
-              {post.tags.map((t) => `#${t}`).join(' ')}
-            </p>
+            <div className="flex flex-wrap gap-2">
+              {post.tags.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => onSelectTag?.(tag)}
+                  className="text-xs text-[#0891B2] dark:text-[#22D3EE] hover:underline"
+                >
+                  #{tag}
+                </button>
+              ))}
+            </div>
           )}
           <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
             {post.mediaType.charAt(0).toUpperCase() + post.mediaType.slice(1)} · {formatBytes(post.sizeBytes)}
@@ -391,6 +591,9 @@ export function FeedView({
   const [posts, setPosts] = useState<FeedPostItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [layout, setLayout] = useState<'feed' | 'grid'>('feed');
+  const [filterTab, setFilterTab] = useState<FeedFilterTab>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedTag, setSelectedTag] = useState('');
   const [engagementMap, setEngagementMap] = useState<Record<string, PostEngagementState>>({});
   const [activePostModal, setActivePostModal] = useState<FeedPostItem | null>(null);
 
@@ -429,8 +632,8 @@ export function FeedView({
         })
       );
       setEngagementMap(Object.fromEntries(entries));
-    } catch {
-      notify('Could not load feed', 'error');
+    } catch (err) {
+      notify('Could not load feed', 'error', getReadableErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -449,17 +652,53 @@ export function FeedView({
     }
   }, [preselectedFileId, onClearPreselectedFile]);
 
-  function getEngagement(postId: string): PostEngagementState {
-    return (
+  // Close theater / composer modals with Escape key
+  useEffect(() => {
+    if (!activePostModal && !composerOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        if (composerOpen) setComposerOpen(false);
+        else setActivePostModal(null);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activePostModal, composerOpen]);
+
+  const getEngagement = useCallback(
+    (postId: string): PostEngagementState =>
       engagementMap[postId] || {
         likeCount: 0,
         liked: false,
         saved: false,
         comments: [],
         commentsLoaded: false,
+      },
+    [engagementMap]
+  );
+
+  const filteredPosts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase().replace(/^#/, '');
+    return posts.filter((post) => {
+      if (filterTab === 'saved') {
+        if (!getEngagement(post.id).saved) return false;
+      } else if (filterTab !== 'all' && post.mediaType !== filterTab) {
+        return false;
       }
-    );
-  }
+
+      if (selectedTag) {
+        const hasTag = post.tags?.some((t) => t.toLowerCase() === selectedTag.toLowerCase());
+        if (!hasTag) return false;
+      }
+
+      if (q) {
+        const hay = `${post.caption || ''} ${post.fileName} ${post.ownerDisplayName} ${post.ownerHandle || ''} ${(post.tags || []).join(' ')}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+
+      return true;
+    });
+  }, [posts, filterTab, selectedTag, searchQuery, getEngagement]);
 
   async function handleToggleLike(post: FeedPostItem) {
     const current = getEngagement(post.id);
@@ -474,9 +713,9 @@ export function FeedView({
     }));
     try {
       await togglePostLike(post.id, profile.uid, current.liked);
-    } catch {
+    } catch (err) {
       setEngagementMap((prev) => ({ ...prev, [post.id]: current }));
-      notify('Could not update like', 'error');
+      notify('Could not update like', 'error', getReadableErrorMessage(err));
     }
   }
 
@@ -490,9 +729,9 @@ export function FeedView({
     try {
       await togglePostSave(post.id, profile.uid, current.saved);
       notify(nextSaved ? 'Saved to bookmarks' : 'Removed from bookmarks', 'success');
-    } catch {
+    } catch (err) {
       setEngagementMap((prev) => ({ ...prev, [post.id]: current }));
-      notify('Could not update bookmark', 'error');
+      notify('Could not update bookmark', 'error', getReadableErrorMessage(err));
     }
   }
 
@@ -543,7 +782,7 @@ export function FeedView({
       if (activePostModal?.id === post.id) setActivePostModal(null);
       notify('Post removed from feed', 'success');
     } catch (err) {
-      notify('Could not remove post', 'error', err instanceof Error ? err.message : undefined);
+      notify('Could not remove post', 'error', getReadableErrorMessage(err));
     }
   }
 
@@ -559,8 +798,8 @@ export function FeedView({
         details: `Reported feed post ${post.id}`,
       });
       notify('Report sent for review', 'success');
-    } catch {
-      notify('Could not submit report', 'error');
+    } catch (err) {
+      notify('Could not submit report', 'error', getReadableErrorMessage(err));
     }
   }
 
@@ -603,18 +842,20 @@ export function FeedView({
       notify('Published to feed', 'success', 'Downloads are automatically disabled on feed posts.');
       await loadFeed();
     } catch (err) {
-      notify('Could not publish post', 'error', err instanceof Error ? err.message : undefined);
+      notify('Could not publish post', 'error', getReadableErrorMessage(err));
     } finally {
       setPublishing(false);
     }
   }
 
-  function MediaBadgeIcon({ type }: { type: FeedPostItem['mediaType'] }) {
-    if (type === 'image') return <FileImage className="h-7 w-7 text-[#22D3EE]" />;
-    if (type === 'video') return <FileVideo className="h-7 w-7 text-[#F59E0B]" />;
-    if (type === 'audio') return <FileAudio className="h-7 w-7 text-emerald-400" />;
-    return <FileText className="h-7 w-7 text-slate-300" />;
-  }
+  const filterTabs: { id: FeedFilterTab; label: string }[] = [
+    { id: 'all', label: 'All' },
+    { id: 'video', label: 'Videos' },
+    { id: 'image', label: 'Photos' },
+    { id: 'audio', label: 'Audio' },
+    { id: 'pdf', label: 'Docs' },
+    { id: 'saved', label: 'Saved' },
+  ];
 
   return (
     <div className="space-y-6">
@@ -728,6 +969,51 @@ export function FeedView({
         ))}
       </div>
 
+      {/* Category tabs & search */}
+      {posts.length > 0 && (
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center gap-1 p-1 rounded-xl border border-slate-200/80 dark:border-[#232D45] bg-white/80 dark:bg-[#111624] overflow-x-auto w-fit max-w-full">
+            {filterTabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setFilterTab(t.id)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                  filterTab === t.id
+                    ? 'bg-[#D96B0F] text-white'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#171E30]'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            {selectedTag && (
+              <button
+                type="button"
+                onClick={() => setSelectedTag('')}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0891B2]/15 text-[#0891B2] dark:text-[#22D3EE] text-xs font-medium"
+              >
+                <span>#{selectedTag}</span>
+                <X className="h-3 w-3" />
+              </button>
+            )}
+            <div className="relative flex-1 sm:w-64">
+              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search creators, captions, #tags..."
+                className="w-full rounded-xl border border-slate-200 dark:border-[#232D45] bg-white/85 dark:bg-[#111624] pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#0891B2]"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Content Area */}
       {loading ? (
         <div className="max-w-xl mx-auto space-y-6">
@@ -761,9 +1047,26 @@ export function FeedView({
             {readyFiles.length === 0 ? 'Go to My Files' : 'Publish First Post'}
           </button>
         </div>
+      ) : filteredPosts.length === 0 ? (
+        <div className="vv-glass rounded-2xl py-14 px-6 text-center space-y-3">
+          <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+            No matching posts found
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setFilterTab('all');
+              setSelectedTag('');
+              setSearchQuery('');
+            }}
+            className="px-3.5 py-1.5 text-xs font-medium text-[#0891B2] dark:text-[#22D3EE] hover:underline"
+          >
+            Reset filters
+          </button>
+        </div>
       ) : layout === 'feed' ? (
         <div className="max-w-xl mx-auto space-y-6">
-          {posts.map((post) => (
+          {filteredPosts.map((post) => (
             <FeedCard
               key={post.id}
               post={post}
@@ -776,50 +1079,40 @@ export function FeedView({
               onDeleteComment={handleDeleteComment}
               onDeletePost={handleDeletePost}
               onReportPost={handleReportPost}
+              onSelectTag={(tag) => setSelectedTag(tag)}
+              onOpenTheater={(p) => setActivePostModal(p)}
               onMessageCreator={onMessageCreator}
             />
           ))}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {posts.map((post) => {
-            const eng = getEngagement(post.id);
-            return (
-              <button
-                key={post.id}
-                type="button"
-                onClick={() => setActivePostModal(post)}
-                className="group relative aspect-square rounded-xl border border-slate-200 dark:border-[#232D45] bg-[#111624] overflow-hidden text-left flex flex-col items-center justify-center p-5 hover:border-[#0891B2] transition-colors"
-              >
-                <MediaBadgeIcon type={post.mediaType} />
-                <p className="text-sm font-semibold text-white mt-3 text-center line-clamp-2">
-                  {post.caption || post.fileName}
-                </p>
-                <p className="text-xs text-slate-400 mt-1">{post.ownerDisplayName}</p>
-                <div className="mt-4 flex items-center gap-4 text-xs text-slate-300 tabular-nums">
-                  <span className="inline-flex items-center gap-1">
-                    <Heart className={`h-3.5 w-3.5 ${eng.liked ? 'fill-rose-500 text-rose-500' : ''}`} />
-                    {eng.likeCount}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <MessageCircle className="h-3.5 w-3.5" />
-                    {eng.comments.length}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
+          {filteredPosts.map((post) => (
+            <ExploreGridTile
+              key={post.id}
+              post={post}
+              engagement={getEngagement(post.id)}
+              onSelect={() => setActivePostModal(post)}
+            />
+          ))}
         </div>
       )}
 
-      {/* Modal preview for Explore grid / Story click */}
+      {/* Theater Modal for Explore grid / Story / Expand click */}
       {activePostModal && (
         <div
-          className="fixed inset-0 z-[80] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[80] bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
           role="dialog"
           aria-modal="true"
+          aria-label={`Viewing ${activePostModal.caption || activePostModal.fileName}`}
         >
-          <div className="relative w-full max-w-xl max-h-[92vh] overflow-y-auto">
+          <div
+            className={`relative w-full ${
+              activePostModal.mediaType === 'video' || activePostModal.mediaType === 'pdf'
+                ? 'max-w-4xl'
+                : 'max-w-2xl'
+            } max-h-[94vh] overflow-y-auto rounded-2xl`}
+          >
             <button
               type="button"
               onClick={() => setActivePostModal(null)}
@@ -832,6 +1125,7 @@ export function FeedView({
               post={activePostModal}
               currentUser={profile}
               engagement={getEngagement(activePostModal.id)}
+              isTheater
               onToggleLike={handleToggleLike}
               onToggleSave={handleToggleSave}
               onLoadComments={handleLoadComments}
@@ -839,6 +1133,10 @@ export function FeedView({
               onDeleteComment={handleDeleteComment}
               onDeletePost={handleDeletePost}
               onReportPost={handleReportPost}
+              onSelectTag={(tag) => {
+                setSelectedTag(tag);
+                setActivePostModal(null);
+              }}
               onMessageCreator={onMessageCreator}
             />
           </div>

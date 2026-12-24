@@ -39,6 +39,7 @@ import {
   deleteUserAccountDocs,
   ensureUserProfile,
   getPlatformSettings,
+  getReadableErrorMessage,
   listFolders,
   listMyAuditLogs,
   listMyOutgoingShares,
@@ -171,7 +172,13 @@ function WorkspaceApp() {
 
   const sessionRecordedRef = useRef<string | null>(null);
   const pausedIdsRef = useRef<Set<string>>(new Set());
+  const filesRef = useRef<MediaFileItem[]>([]);
+  const pendingBytesRef = useRef<Map<string, number>>(new Map());
   const undoTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    filesRef.current = files;
+  }, [files]);
 
   const showUndo = useCallback((label: string, onUndo: () => Promise<void>) => {
     if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
@@ -209,7 +216,9 @@ function WorkspaceApp() {
   // Auth listener (+ resolve any redirect sign-in fallback)
   useEffect(() => {
     void getRedirectResult(auth).catch((err) => {
+      const readable = getReadableErrorMessage(err, 'Google Sign-In could not complete.');
       console.warn('Redirect sign-in check:', err?.code || err?.message);
+      notify('Sign-in failed', 'error', readable);
     });
     const unsub = onAuthStateChanged(auth, async (user) => {
       setAuthUser(user);
@@ -228,7 +237,7 @@ function WorkspaceApp() {
           }
         } catch (err) {
           console.error('Failed to load user profile:', err);
-          notify('Could not initialize account profile', 'error');
+          notify('Could not initialize account profile', 'error', getReadableErrorMessage(err));
         }
       } else {
         setProfile(null);
@@ -265,6 +274,7 @@ function WorkspaceApp() {
         listUserSessions(authUser.uid),
         getPlatformSettings(),
       ]);
+      filesRef.current = f;
       setFiles(f);
       setFolders(fld);
       setSharedLinks(lnk);
@@ -277,7 +287,7 @@ function WorkspaceApp() {
       setMaxFileSizeBytes(Math.max(cfg.maxFileSizeBytes, DEFAULT_MAX_FILE_SIZE_BYTES));
     } catch (err) {
       console.error('Workspace load error:', err);
-      notify('Could not refresh library', 'error');
+      notify('Could not refresh library', 'error', getReadableErrorMessage(err));
     } finally {
       setDataLoading(false);
     }
@@ -311,10 +321,18 @@ function WorkspaceApp() {
         )
       );
 
-      // Quota pre-check
-      const currentUsed = files.filter((f) => !f.isTrashed).reduce((s, f) => s + f.sizeBytes, 0);
-      if (currentUsed + task.sizeBytes > profile.storageQuotaBytes) {
-        const msg = `Insufficient storage quota (${formatBytes(profile.storageQuotaBytes - currentUsed)} remaining).`;
+      // Quota pre-check using live ref + in-flight queued bytes reservation
+      const committedUsed = filesRef.current
+        .filter((f) => !f.isTrashed)
+        .reduce((s, f) => s + f.sizeBytes, 0);
+      const reservedByOthers = Array.from(pendingBytesRef.current.entries())
+        .filter(([id]) => id !== task.localId)
+        .reduce((s, [, sz]) => s + sz, 0);
+      const projectedUsed = committedUsed + reservedByOthers;
+
+      if (projectedUsed + task.sizeBytes > profile.storageQuotaBytes) {
+        const remaining = Math.max(0, profile.storageQuotaBytes - projectedUsed);
+        const msg = `Insufficient storage quota (${formatBytes(remaining)} remaining).`;
         setUploadTasks((prev) =>
           prev.map((t) => (t.localId === task.localId ? { ...t, status: 'failed', error: msg } : t))
         );
@@ -329,6 +347,8 @@ function WorkspaceApp() {
         }).catch(() => undefined);
         return;
       }
+
+      pendingBytesRef.current.set(task.localId, task.sizeBytes);
 
       try {
         const resumeState =
@@ -384,10 +404,13 @@ function WorkspaceApp() {
           sizeBytes: result.sizeBytes,
           sha256: result.sha256,
           storageKey: result.storageKey,
-          folderId: uploadFolderId || undefined,
+          folderId: task.folderId || undefined,
         });
 
-        const newTotalUsed = currentUsed + result.sizeBytes;
+        const latestUsed = filesRef.current
+          .filter((f) => !f.isTrashed && f.id !== result.fileId)
+          .reduce((s, f) => s + f.sizeBytes, 0);
+        const newTotalUsed = latestUsed + result.sizeBytes;
         await adjustUserStorageUsed(authUser.uid, newTotalUsed);
         await recordUploadJob({
           ownerId: authUser.uid,
@@ -453,7 +476,7 @@ function WorkspaceApp() {
           );
           return;
         }
-        const msg = err instanceof Error ? err.message : 'Upload failed.';
+        const msg = getReadableErrorMessage(err, 'Upload failed.');
         const isQuarantined = msg.toLowerCase().includes('quarantined');
         setUploadTasks((prev) =>
           prev.map((t) =>
@@ -477,16 +500,20 @@ function WorkspaceApp() {
         }).catch(() => undefined);
         notify(isQuarantined ? 'File blocked' : 'Upload failed', 'error', msg);
         void refreshWorkspace();
+      } finally {
+        pendingBytesRef.current.delete(task.localId);
       }
     },
-    [authUser, profile, files, uploadFolderId, notify, refreshWorkspace]
+    [authUser, profile, notify, refreshWorkspace]
   );
 
   function enqueueFiles(fileList: File[]) {
+    const targetFolderId = uploadFolderId || undefined;
     const newTasks: ActiveUploadTask[] = fileList.map((file) => ({
       localId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       file,
       fileName: file.name,
+      folderId: targetFolderId,
       sizeBytes: file.size,
       bytesUploaded: 0,
       progress: 0,
@@ -608,7 +635,7 @@ function WorkspaceApp() {
       a.remove();
       notify('Download started', 'success', file.name);
     } catch (err) {
-      notify('Download failed', 'error', err instanceof Error ? err.message : undefined);
+      notify('Download failed', 'error', getReadableErrorMessage(err));
     }
   }
 
@@ -629,7 +656,7 @@ function WorkspaceApp() {
       setPermanentDeleteTarget(null);
       await refreshWorkspace();
     } catch (err) {
-      notify('Could not delete files', 'error', err instanceof Error ? err.message : undefined);
+      notify('Could not delete files', 'error', getReadableErrorMessage(err));
     } finally {
       setDeletingPermanent(false);
     }

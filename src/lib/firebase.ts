@@ -61,6 +61,50 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export function getReadableErrorMessage(
+  error: unknown,
+  fallback = 'Something went wrong. Please try again.'
+): string {
+  const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  if (!raw) return fallback;
+
+  if (raw.startsWith('{') && raw.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(raw) as Partial<FirestoreErrorInfo>;
+      if (typeof parsed.error === 'string' && parsed.error.trim()) {
+        const inner = parsed.error.trim();
+        if (inner.includes('Missing or insufficient permissions')) {
+          return 'You do not have permission to perform that action.';
+        }
+        if (inner.includes('Quota exceeded')) {
+          return 'Service temporarily busy. Please try again in a moment.';
+        }
+        if (inner.includes('client is offline') || inner.includes('network')) {
+          return 'Network connection lost. Please check your internet connection.';
+        }
+        return inner;
+      }
+    } catch {
+      // Fall through to raw check
+    }
+  }
+
+  if (raw.includes('auth/unauthorized-domain')) {
+    return 'This domain is not authorized for Google Sign-In. Add it in Firebase Console → Authentication → Settings → Authorized domains.';
+  }
+  if (raw.includes('auth/popup-blocked')) {
+    return 'Sign-in popup was blocked. Redirecting you to Google Sign-In...';
+  }
+  if (raw.includes('auth/popup-closed-by-user') || raw.includes('auth/cancelled-popup-request')) {
+    return 'Sign-in was cancelled.';
+  }
+  if (raw.includes('Missing or insufficient permissions')) {
+    return 'You do not have permission to perform that action.';
+  }
+
+  return raw.length > 220 ? `${raw.slice(0, 217)}...` : raw;
+}
+
 async function testConnection() {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));

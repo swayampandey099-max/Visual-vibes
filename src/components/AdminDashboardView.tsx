@@ -54,6 +54,17 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
   const [maxFileMbInput, setMaxFileMbInput] = useState('5120');
   const [savingSettings, setSavingSettings] = useState(false);
 
+  const [quotaModalUser, setQuotaModalUser] = useState<UserProfile | null>(null);
+  const [quotaModalValue, setQuotaModalValue] = useState('2');
+  const [savingQuota, setSavingQuota] = useState(false);
+
+  const [reportModal, setReportModal] = useState<{
+    report: ReportItem;
+    status: ReportItem['status'];
+  } | null>(null);
+  const [reportModalNote, setReportModalNote] = useState('');
+  const [savingReport, setSavingReport] = useState(false);
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -99,31 +110,51 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
     }
   }
 
-  async function handleUpdateQuota(user: UserProfile) {
-    const raw = window.prompt('Set storage quota in GB', String(Math.round(user.storageQuotaBytes / (1024 ** 3))));
-    if (!raw) return;
-    const gb = Number(raw);
+  function openQuotaModal(user: UserProfile) {
+    setQuotaModalUser(user);
+    setQuotaModalValue(String(Math.max(0.5, Math.round((user.storageQuotaBytes / 1024 ** 3) * 10) / 10)));
+  }
+
+  async function handleConfirmQuota(e: FormEvent) {
+    e.preventDefault();
+    if (!quotaModalUser) return;
+    const gb = Number(quotaModalValue);
     if (!Number.isFinite(gb) || gb < 0.1) {
-      notify('Enter a valid quota in GB', 'error');
+      notify('Enter a valid quota in GB (minimum 0.1 GB)', 'error');
       return;
     }
+    setSavingQuota(true);
     try {
-      await adminUpdateUser(user.uid, { storageQuotaBytes: Math.round(gb * 1024 ** 3) });
-      notify('Storage quota updated', 'success', `${user.email} → ${gb} GB`);
+      await adminUpdateUser(quotaModalUser.uid, { storageQuotaBytes: Math.round(gb * 1024 ** 3) });
+      notify('Storage quota updated', 'success', `${quotaModalUser.email} → ${gb} GB`);
+      setQuotaModalUser(null);
       await loadAll();
     } catch {
       notify('Could not update quota', 'error');
+    } finally {
+      setSavingQuota(false);
     }
   }
 
-  async function handleResolveReport(report: ReportItem, status: ReportItem['status']) {
-    const note = window.prompt('Optional resolution note', report.resolutionNote || '') ?? '';
+  function openReportModal(report: ReportItem, status: ReportItem['status']) {
+    setReportModal({ report, status });
+    setReportModalNote(report.resolutionNote || '');
+  }
+
+  async function handleConfirmReport(e: FormEvent) {
+    e.preventDefault();
+    if (!reportModal) return;
+    setSavingReport(true);
     try {
-      await adminResolveReport(report.id, status, note);
-      notify('Report updated', 'success', `Status: ${status}`);
+      await adminResolveReport(reportModal.report.id, reportModal.status, reportModalNote.trim());
+      notify('Report updated', 'success', `Status: ${reportModal.status}`);
+      setReportModal(null);
+      setReportModalNote('');
       await loadAll();
     } catch {
       notify('Could not update report', 'error');
+    } finally {
+      setSavingReport(false);
     }
   }
 
@@ -315,7 +346,7 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
                   <td className="py-3 px-4 text-right space-x-3 whitespace-nowrap">
                     <button
                       type="button"
-                      onClick={() => void handleUpdateQuota(u)}
+                      onClick={() => openQuotaModal(u)}
                       className="text-xs font-medium text-[#0891B2] dark:text-[#22D3EE] hover:underline"
                     >
                       Quota
@@ -365,14 +396,14 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
                     <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
                       <button
                         type="button"
-                        onClick={() => void handleResolveReport(r, 'resolved')}
+                        onClick={() => openReportModal(r, 'resolved')}
                         className="text-emerald-600 dark:text-emerald-400 font-medium hover:underline"
                       >
                         Resolve
                       </button>
                       <button
                         type="button"
-                        onClick={() => void handleResolveReport(r, 'dismissed')}
+                        onClick={() => openReportModal(r, 'dismissed')}
                         className="text-slate-500 hover:underline"
                       >
                         Dismiss
@@ -561,6 +592,110 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
             {savingSettings ? 'Saving...' : 'Save Platform Settings'}
           </button>
         </form>
+      )}
+
+      {quotaModalUser && (
+        <div
+          className="fixed inset-0 z-[85] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Update user quota"
+        >
+          <form
+            onSubmit={handleConfirmQuota}
+            className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] p-6 shadow-2xl space-y-4"
+          >
+            <div>
+              <h3 className="text-base font-semibold">Set storage quota</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                {quotaModalUser.displayName} ({quotaModalUser.email})
+              </p>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                Quota (GB)
+              </label>
+              <input
+                type="number"
+                step="0.1"
+                min="0.1"
+                max="1024"
+                required
+                value={quotaModalValue}
+                onChange={(e) => setQuotaModalValue(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 dark:border-[#232D45] bg-white dark:bg-[#0B0E17] px-3 py-2 text-sm tabular-nums"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setQuotaModalUser(null)}
+                className="px-3.5 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#171E30] rounded-lg"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingQuota}
+                className="px-4 py-2 text-xs font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg disabled:opacity-60"
+              >
+                {savingQuota ? 'Saving...' : 'Update Quota'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {reportModal && (
+        <div
+          className="fixed inset-0 z-[85] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Update content report"
+        >
+          <form
+            onSubmit={handleConfirmReport}
+            className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] p-6 shadow-2xl space-y-4"
+          >
+            <div>
+              <h3 className="text-base font-semibold">
+                Mark report as {reportModal.status}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                Target: {reportModal.report.targetName}
+              </p>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                Resolution note (optional)
+              </label>
+              <textarea
+                rows={3}
+                maxLength={400}
+                value={reportModalNote}
+                onChange={(e) => setReportModalNote(e.target.value)}
+                placeholder="Document action taken or reason for dismissal..."
+                className="w-full rounded-lg border border-slate-300 dark:border-[#232D45] bg-white dark:bg-[#0B0E17] px-3 py-2 text-xs resize-none"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setReportModal(null)}
+                className="px-3.5 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#171E30] rounded-lg"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingReport}
+                className="px-4 py-2 text-xs font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg disabled:opacity-60"
+              >
+                {savingReport ? 'Saving...' : 'Confirm'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

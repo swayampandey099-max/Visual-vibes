@@ -77,6 +77,7 @@ startAutomatedBackupSchedule();
 // Rate limiters (sliding window)
 // ---------------------------------------------------------------------------
 const generalLimiter = createRateLimiter(600, 60_000);
+const streamLimiter = createRateLimiter(3000, 60_000);
 const uploadLimiter = createRateLimiter(1500, 60_000);
 const shareVerifyLimiter = createRateLimiter(25, 60_000);
 
@@ -176,7 +177,14 @@ app.use('/api', (req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
-app.use('/api', applyRateLimit(generalLimiter, 'api'));
+const generalApiLimiterMiddleware = applyRateLimit(generalLimiter, 'api');
+app.use('/api', (req: AuthedRequest, res: Response, next: NextFunction) => {
+  if (req.path.startsWith('/media/stream') || req.path.startsWith('/media/upload/chunk')) {
+    next();
+    return;
+  }
+  generalApiLimiterMiddleware(req, res, next);
+});
 
 // Raw binary chunk handler BEFORE express.json()
 app.put(
@@ -488,7 +496,7 @@ app.post('/api/media/:fileId/signed-url', requireAuth, (req: AuthedRequest, res:
 
   const allowDownload = decision.allowDownload;
   const protectedView = !dl && (!allowDownload || Boolean(req.body?.protectedView));
-  const exp = Date.now() + (protectedView ? 3 : 10) * 60 * 1000;
+  const exp = Date.now() + 60 * 60 * 1000;
   const uaHash = hashUserAgent(req.headers['user-agent']);
   const token = createSignedMediaToken(
     {
@@ -545,7 +553,7 @@ app.delete('/api/media/:fileId', requireAuth, (req: AuthedRequest, res: Response
 // ---------------------------------------------------------------------------
 const PROTECTED_CHUNK_MAX_BYTES = 2 * 1024 * 1024; // 2 MB YouTube-style segment cap
 
-app.get('/api/media/stream', (req: Request, res: Response) => {
+app.get('/api/media/stream', applyRateLimit(streamLimiter, 'media_stream'), (req: Request, res: Response) => {
   const token = typeof req.query.token === 'string' ? req.query.token : '';
   const payload = verifySignedMediaToken(token, MEDIA_SIGNING_SECRET);
   if (!payload) {
@@ -847,7 +855,7 @@ app.get(
     saveMetaState(state);
 
     const uaHash = hashUserAgent(req.headers['user-agent']);
-    const exp = Date.now() + 3 * 60 * 1000;
+    const exp = Date.now() + 30 * 60 * 1000;
     const viewToken = createSignedMediaToken(
       {
         fileId: obj.fileId,
@@ -929,7 +937,7 @@ app.post(
     saveMetaState(state);
 
     const uaHash = hashUserAgent(req.headers['user-agent']);
-    const exp = Date.now() + 3 * 60 * 1000;
+    const exp = Date.now() + 30 * 60 * 1000;
     const viewToken = createSignedMediaToken(
       {
         fileId: obj.fileId,
@@ -1045,7 +1053,7 @@ app.post('/api/feed/:postId/stream-url', requireAuth, (req: AuthedRequest, res: 
     return;
   }
   const uaHash = hashUserAgent(req.headers['user-agent']);
-  const exp = Date.now() + 3 * 60 * 1000;
+  const exp = Date.now() + 60 * 60 * 1000;
   const token = createSignedMediaToken(
     {
       fileId: obj.fileId,
