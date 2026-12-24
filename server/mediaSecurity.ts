@@ -1,151 +1,18 @@
 import crypto from 'node:crypto';
 import type { MediaCategory } from '../src/shared/mediaConfig.ts';
+import {
+  inspectMediaSignature,
+  type MediaSignatureCheckResult,
+} from '../src/shared/mediaSecurityCore.ts';
 
-const EICAR_TEST_SIGNATURE = 'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*';
-
-export interface SignatureCheckResult {
-  valid: boolean;
-  quarantined: boolean;
-  detectedCategory?: MediaCategory;
-  reason?: string;
-}
-
-function asciiAt(buf: Buffer, start: number, end: number): string {
-  if (buf.length < end) return '';
-  return buf.subarray(start, end).toString('ascii');
-}
+export type SignatureCheckResult = MediaSignatureCheckResult;
 
 export function inspectFileSignature(
   header: Buffer,
   expectedCategory: MediaCategory,
   ext: string
 ): SignatureCheckResult {
-  if (header.length === 0) {
-    return { valid: false, quarantined: false, reason: 'Empty file uploaded.' };
-  }
-
-  // Malware / suspicious executable header screening
-  const headText = header.subarray(0, Math.min(header.length, 4096)).toString('utf8');
-  if (headText.includes(EICAR_TEST_SIGNATURE)) {
-    return {
-      valid: false,
-      quarantined: true,
-      reason: 'File quarantined: malware test signature detected.',
-    };
-  }
-  // Windows PE executable (MZ) or Linux ELF binary or shell script
-  if (
-    (header.length >= 2 && header[0] === 0x4d && header[1] === 0x5a) ||
-    (header.length >= 4 && header[0] === 0x7f && header[1] === 0x45 && header[2] === 0x4c && header[3] === 0x46) ||
-    asciiAt(header, 0, 2) === '#!'
-  ) {
-    return {
-      valid: false,
-      quarantined: true,
-      reason: 'File quarantined: executable binary signature is not permitted.',
-    };
-  }
-
-  // Block HTML/SVG active script payloads masquerading as images/documents
-  const loweredHead = headText.trimStart().toLowerCase();
-  if (
-    loweredHead.startsWith('<!doctype html') ||
-    loweredHead.startsWith('<html') ||
-    loweredHead.startsWith('<script') ||
-    (expectedCategory === 'image' && loweredHead.includes('<svg'))
-  ) {
-    return {
-      valid: false,
-      quarantined: true,
-      reason: 'File quarantined: active markup/script payload detected.',
-    };
-  }
-
-  const lowerExt = ext.toLowerCase();
-
-  // Images
-  if (lowerExt === '.jpg' || lowerExt === '.jpeg') {
-    const ok = header.length >= 3 && header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
-    return ok
-      ? { valid: true, quarantined: false, detectedCategory: 'image' }
-      : { valid: false, quarantined: false, reason: 'File contents do not match JPEG signature.' };
-  }
-  if (lowerExt === '.png') {
-    const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    const ok = header.length >= 8 && header.subarray(0, 8).equals(sig);
-    return ok
-      ? { valid: true, quarantined: false, detectedCategory: 'image' }
-      : { valid: false, quarantined: false, reason: 'File contents do not match PNG signature.' };
-  }
-  if (lowerExt === '.gif') {
-    const ok = asciiAt(header, 0, 4) === 'GIF8';
-    return ok
-      ? { valid: true, quarantined: false, detectedCategory: 'image' }
-      : { valid: false, quarantined: false, reason: 'File contents do not match GIF signature.' };
-  }
-  if (lowerExt === '.webp') {
-    const ok = asciiAt(header, 0, 4) === 'RIFF' && asciiAt(header, 8, 12) === 'WEBP';
-    return ok
-      ? { valid: true, quarantined: false, detectedCategory: 'image' }
-      : { valid: false, quarantined: false, reason: 'File contents do not match WEBP signature.' };
-  }
-
-  // PDF
-  if (lowerExt === '.pdf') {
-    const ok = asciiAt(header, 0, 5) === '%PDF-';
-    return ok
-      ? { valid: true, quarantined: false, detectedCategory: 'pdf' }
-      : { valid: false, quarantined: false, reason: 'File contents do not match PDF signature.' };
-  }
-
-  // Video
-  if (lowerExt === '.mp4' || lowerExt === '.mov') {
-    const ok = asciiAt(header, 4, 8) === 'ftyp';
-    return ok
-      ? { valid: true, quarantined: false, detectedCategory: 'video' }
-      : { valid: false, quarantined: false, reason: `File contents do not match ${lowerExt.toUpperCase()} container signature.` };
-  }
-  if (lowerExt === '.webm') {
-    const ok =
-      header.length >= 4 &&
-      header[0] === 0x1a &&
-      header[1] === 0x45 &&
-      header[2] === 0xdf &&
-      header[3] === 0xa3;
-    return ok
-      ? { valid: true, quarantined: false, detectedCategory: 'video' }
-      : { valid: false, quarantined: false, reason: 'File contents do not match WEBM container signature.' };
-  }
-
-  // Audio
-  if (lowerExt === '.mp3') {
-    const hasId3 = asciiAt(header, 0, 3) === 'ID3';
-    const hasSync = header.length >= 2 && header[0] === 0xff && (header[1] & 0xe0) === 0xe0;
-    return hasId3 || hasSync
-      ? { valid: true, quarantined: false, detectedCategory: 'audio' }
-      : { valid: false, quarantined: false, reason: 'File contents do not match MP3 signature.' };
-  }
-  if (lowerExt === '.wav') {
-    const ok = asciiAt(header, 0, 4) === 'RIFF' && asciiAt(header, 8, 12) === 'WAVE';
-    return ok
-      ? { valid: true, quarantined: false, detectedCategory: 'audio' }
-      : { valid: false, quarantined: false, reason: 'File contents do not match WAV signature.' };
-  }
-  if (lowerExt === '.aac') {
-    const hasAdts = header.length >= 2 && header[0] === 0xff && (header[1] & 0xf0) === 0xf0;
-    const hasFtyp = asciiAt(header, 4, 8) === 'ftyp';
-    return hasAdts || hasFtyp
-      ? { valid: true, quarantined: false, detectedCategory: 'audio' }
-      : { valid: false, quarantined: false, reason: 'File contents do not match AAC signature.' };
-  }
-  if (lowerExt === '.ogg') {
-    const ok = asciiAt(header, 0, 4) === 'OggS';
-    return ok
-      ? { valid: true, quarantined: false, detectedCategory: 'audio' }
-      : { valid: false, quarantined: false, reason: 'File contents do not match OGG signature.' };
-  }
-
-  return { valid: false, quarantined: false, reason: 'Unsupported file format.' };
+  return inspectMediaSignature(new Uint8Array(header.buffer, header.byteOffset, header.byteLength), expectedCategory, ext);
 }
 
 export function hashPassword(password: string): string {

@@ -4,6 +4,7 @@ interface BrandLogoProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
   showWordmark?: boolean;
   className?: string;
+  wordmarkClassName?: string;
 }
 
 const SIZE_CLASSES: Record<NonNullable<BrandLogoProps['size']>, string> = {
@@ -13,7 +14,12 @@ const SIZE_CLASSES: Record<NonNullable<BrandLogoProps['size']>, string> = {
   xl: 'h-16 w-16 rounded-full',
 };
 
-export function BrandLogo({ size = 'md', showWordmark = true, className = '' }: BrandLogoProps) {
+export function BrandLogo({
+  size = 'md',
+  showWordmark = true,
+  className = '',
+  wordmarkClassName = 'text-slate-900 dark:text-slate-100',
+}: BrandLogoProps) {
   return (
     <span className={`inline-flex items-center gap-2.5 shrink-0 ${className}`}>
       <span
@@ -27,7 +33,7 @@ export function BrandLogo({ size = 'md', showWordmark = true, className = '' }: 
         />
       </span>
       {showWordmark && (
-        <span className="font-display font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 text-base">
+        <span className={`font-display font-bold tracking-tight whitespace-nowrap shrink-0 text-base ${wordmarkClassName}`}>
           VISUAL VIBES
         </span>
       )}

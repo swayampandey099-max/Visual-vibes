@@ -102,7 +102,7 @@ export async function ensureUserProfile(authUser: FirebaseAuthUser): Promise<Use
         status: 'active' as UserStatus,
         storageQuotaBytes: DEFAULT_USER_QUOTA_BYTES,
         storageUsedBytes: 0,
-        theme: 'dark' as ThemePreference,
+        theme: 'light' as ThemePreference,
         twoFactorEnabled: false,
         notificationPrefs: defaultPrefs,
         createdAt: serverTimestamp(),

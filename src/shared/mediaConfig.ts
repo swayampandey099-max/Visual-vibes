@@ -13,14 +13,20 @@ export const ALLOWED_FORMATS: AllowedFormat[] = [
   { ext: '.png', mimeTypes: ['image/png', 'image/x-png'], category: 'image', label: 'PNG' },
   { ext: '.webp', mimeTypes: ['image/webp'], category: 'image', label: 'WEBP' },
   { ext: '.gif', mimeTypes: ['image/gif'], category: 'image', label: 'GIF' },
-  { ext: '.mp4', mimeTypes: ['video/mp4'], category: 'video', label: 'MP4' },
+  { ext: '.avif', mimeTypes: ['image/avif'], category: 'image', label: 'AVIF' },
+  { ext: '.bmp', mimeTypes: ['image/bmp', 'image/x-ms-bmp'], category: 'image', label: 'BMP' },
+  { ext: '.mp4', mimeTypes: ['video/mp4', 'application/mp4'], category: 'video', label: 'MP4' },
   { ext: '.webm', mimeTypes: ['video/webm'], category: 'video', label: 'WEBM' },
   { ext: '.mov', mimeTypes: ['video/quicktime'], category: 'video', label: 'MOV' },
+  { ext: '.m4v', mimeTypes: ['video/x-m4v', 'video/mp4'], category: 'video', label: 'M4V' },
+  { ext: '.mkv', mimeTypes: ['video/x-matroska', 'video/webm'], category: 'video', label: 'MKV' },
   { ext: '.mp3', mimeTypes: ['audio/mpeg', 'audio/mp3'], category: 'audio', label: 'MP3' },
-  { ext: '.wav', mimeTypes: ['audio/wav', 'audio/x-wav', 'audio/wave'], category: 'audio', label: 'WAV' },
-  { ext: '.aac', mimeTypes: ['audio/aac', 'audio/mp4', 'audio/x-m4a'], category: 'audio', label: 'AAC' },
-  { ext: '.ogg', mimeTypes: ['audio/ogg'], category: 'audio', label: 'OGG' },
-  { ext: '.pdf', mimeTypes: ['application/pdf'], category: 'pdf', label: 'PDF' },
+  { ext: '.wav', mimeTypes: ['audio/wav', 'audio/x-wav', 'audio/wave', 'audio/vnd.wave'], category: 'audio', label: 'WAV' },
+  { ext: '.aac', mimeTypes: ['audio/aac', 'audio/x-aac', 'audio/mp4', 'audio/x-m4a'], category: 'audio', label: 'AAC' },
+  { ext: '.m4a', mimeTypes: ['audio/mp4', 'audio/x-m4a', 'audio/m4a', 'audio/aac'], category: 'audio', label: 'M4A' },
+  { ext: '.ogg', mimeTypes: ['audio/ogg', 'video/ogg', 'application/ogg'], category: 'audio', label: 'OGG' },
+  { ext: '.flac', mimeTypes: ['audio/flac', 'audio/x-flac'], category: 'audio', label: 'FLAC' },
+  { ext: '.pdf', mimeTypes: ['application/pdf', 'application/x-pdf'], category: 'pdf', label: 'PDF' },
 ];
 
 export const ALLOWED_EXTENSIONS = ALLOWED_FORMATS.map((f) => f.ext);
@@ -51,9 +57,36 @@ export const UPLOAD_LIMITS_SUMMARY = 'Images 500 MB · Videos 5 GB · Audio & PD
 
 export const BOOTSTRAP_ADMIN_EMAIL = 'forgiveme0999@gmail.com';
 
-export function getFormatByExtension(fileName: string): AllowedFormat | undefined {
+export function getFormatByExtension(fileName: string, mimeType?: string): AllowedFormat | undefined {
   const lower = fileName.toLowerCase().trim();
-  return ALLOWED_FORMATS.find((fmt) => lower.endsWith(fmt.ext));
+  const byExt = ALLOWED_FORMATS.find((fmt) => lower.endsWith(fmt.ext));
+  if (byExt) return byExt;
+
+  const cleanMime = (mimeType || '').toLowerCase().trim();
+  if (cleanMime) {
+    return ALLOWED_FORMATS.find((fmt) => fmt.mimeTypes.includes(cleanMime));
+  }
+  return undefined;
+}
+
+export function isMimeCompatibleWithCategory(mimeType: string, category: MediaCategory): boolean {
+  const normalized = (mimeType || '').toLowerCase().trim();
+  if (!normalized || normalized === 'application/octet-stream') return true;
+  if (normalized === 'image/svg+xml' || normalized === 'text/html' || normalized.includes('javascript')) {
+    return false;
+  }
+  if (category === 'image') return normalized.startsWith('image/');
+  if (category === 'video') return normalized.startsWith('video/') || normalized === 'application/mp4';
+  if (category === 'audio') {
+    return (
+      normalized.startsWith('audio/') ||
+      normalized === 'video/mp4' ||
+      normalized === 'video/ogg' ||
+      normalized === 'application/ogg'
+    );
+  }
+  if (category === 'pdf') return normalized === 'application/pdf' || normalized === 'application/x-pdf';
+  return false;
 }
 
 export function sanitizeDisplayFileName(raw: string): string {

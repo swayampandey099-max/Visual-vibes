@@ -12,13 +12,11 @@ import {
   HelpCircle,
   LayoutDashboard,
   MessageSquare,
-  Moon,
   Search,
   Settings,
   Share2,
   Shield,
   Star,
-  Sun,
   Trash2,
   UploadCloud,
 } from 'lucide-react';
@@ -39,13 +37,11 @@ interface CommandPaletteProps {
   files: MediaFileItem[];
   folders: FolderItem[];
   isAdmin: boolean;
-  theme: 'light' | 'dark';
   onClose: () => void;
   onNavigate: (view: AppView) => void;
   onOpenFolder: (folderId: string) => void;
   onPreviewFile: (file: MediaFileItem) => void;
   onStartUpload: () => void;
-  onToggleTheme: () => void;
   onPromptCreateFolder: () => void;
 }
 
@@ -61,13 +57,11 @@ export function CommandPalette({
   files,
   folders,
   isAdmin,
-  theme,
   onClose,
   onNavigate,
   onOpenFolder,
   onPreviewFile,
   onStartUpload,
-  onToggleTheme,
   onPromptCreateFolder,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
@@ -105,14 +99,6 @@ export function CommandPalette({
     const actions: CommandItem[] = [
       { id: 'act-upload', group: 'Actions', label: 'Upload media files', meta: 'Open upload manager', icon: UploadCloud, onRun: onStartUpload },
       { id: 'act-folder', group: 'Actions', label: 'Create new folder', meta: 'Organize library', icon: FolderPlus, onRun: onPromptCreateFolder },
-      {
-        id: 'act-theme',
-        group: 'Actions',
-        label: `Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`,
-        meta: 'Appearance',
-        icon: theme === 'dark' ? Sun : Moon,
-        onRun: onToggleTheme,
-      },
     ];
 
     const folderItems: CommandItem[] = folders
@@ -151,7 +137,7 @@ export function CommandPalette({
     const filteredAct = q ? actions.filter((a) => a.label.toLowerCase().includes(q) || (a.meta || '').toLowerCase().includes(q)) : actions;
 
     return [...filteredAct, ...fileItems, ...folderItems, ...filteredNav];
-  }, [query, files, folders, isAdmin, theme, onNavigate, onOpenFolder, onPreviewFile, onStartUpload, onToggleTheme, onPromptCreateFolder]);
+  }, [query, files, folders, isAdmin, onNavigate, onOpenFolder, onPreviewFile, onStartUpload, onPromptCreateFolder]);
 
   useEffect(() => {
     setActiveIndex(0);

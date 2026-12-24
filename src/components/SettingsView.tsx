@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Download, Monitor, Moon, Shield, Sun, Trash2 } from 'lucide-react';
+import { Download, Monitor, Shield, Trash2 } from 'lucide-react';
 import {
   buildUserDatabaseExport,
   revokeUserSession,
@@ -21,8 +21,6 @@ interface SettingsViewProps {
   usedBytes: number;
   sessions: UserSessionItem[];
   currentSessionId: string | null;
-  theme: 'light' | 'dark';
-  onSetTheme: (theme: 'light' | 'dark') => void;
   onRefresh: () => void;
   onDeleteAccount: () => Promise<void>;
 }
@@ -32,8 +30,6 @@ export function SettingsView({
   usedBytes,
   sessions,
   currentSessionId,
-  theme,
-  onSetTheme,
   onRefresh,
   onDeleteAccount,
 }: SettingsViewProps) {
@@ -67,7 +63,7 @@ export function SettingsView({
       await updateUserProfile(profile.uid, {
         displayName: displayName.trim(),
         handle: handle.trim().toLowerCase().replace(/[^a-z0-9_]/g, ''),
-        theme: theme as ThemePreference,
+        theme: 'light' as ThemePreference,
         notificationPrefs: prefs,
         twoFactorEnabled,
       });
@@ -165,36 +161,6 @@ export function SettingsView({
               maxLength={40}
               className="w-full rounded-lg border border-slate-300 dark:border-[#232D45] bg-white dark:bg-[#0B0E17] px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#0891B2]"
             />
-          </div>
-        </div>
-
-        <div className="border-t border-slate-200 dark:border-[#232D45] pt-5">
-          <h2 className="text-sm font-semibold mb-3">Appearance</h2>
-          <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#171E30]">
-            <button
-              type="button"
-              onClick={() => onSetTheme('light')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                theme === 'light'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              <Sun className="h-3.5 w-3.5" />
-              Light
-            </button>
-            <button
-              type="button"
-              onClick={() => onSetTheme('dark')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                theme === 'dark'
-                  ? 'bg-[#0B0E17] text-slate-100 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              <Moon className="h-3.5 w-3.5" />
-              Dark
-            </button>
           </div>
         </div>
 

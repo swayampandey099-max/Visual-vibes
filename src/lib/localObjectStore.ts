@@ -4,16 +4,16 @@ import {
   formatBytes,
   getFormatByExtension,
   getMaxFileSizeBytes,
+  isMimeCompatibleWithCategory,
   sanitizeDisplayFileName,
   type MediaCategory,
 } from '../shared/mediaConfig';
+import { inspectMediaSignature } from '../shared/mediaSecurityCore';
 
 const DB_NAME = 'visual_vibes_object_store';
 const DB_VERSION = 1;
 const OBJECTS_STORE = 'objects';
 const POST_LINKS_STORE = 'postLinks';
-const EICAR_TEST_SIGNATURE =
-  'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*';
 
 export interface StoredLocalObject {
   fileId: string;
@@ -69,150 +69,6 @@ function idbRequest<T>(req: IDBRequest<T>): Promise<T> {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error || new Error('Local storage operation failed.'));
   });
-}
-
-function asciiAt(bytes: Uint8Array, start: number, end: number): string {
-  if (bytes.length < end) return '';
-  let out = '';
-  for (let i = start; i < end; i += 1) {
-    out += String.fromCharCode(bytes[i]);
-  }
-  return out;
-}
-
-function bytesEqual(bytes: Uint8Array, offset: number, sig: number[]): boolean {
-  if (bytes.length < offset + sig.length) return false;
-  for (let i = 0; i < sig.length; i += 1) {
-    if (bytes[offset + i] !== sig[i]) return false;
-  }
-  return true;
-}
-
-export function inspectClientFileSignature(
-  header: Uint8Array,
-  expectedCategory: MediaCategory,
-  ext: string
-): { valid: boolean; quarantined: boolean; reason?: string } {
-  if (header.length === 0) {
-    return { valid: false, quarantined: false, reason: 'Empty file uploaded.' };
-  }
-
-  const headSlice = header.subarray(0, Math.min(header.length, 4096));
-  const headText = new TextDecoder('utf-8', { fatal: false }).decode(headSlice);
-
-  if (headText.includes(EICAR_TEST_SIGNATURE)) {
-    return {
-      valid: false,
-      quarantined: true,
-      reason: 'File quarantined: malware test signature detected.',
-    };
-  }
-
-  if (
-    (header.length >= 2 && header[0] === 0x4d && header[1] === 0x5a) ||
-    (header.length >= 4 &&
-      header[0] === 0x7f &&
-      header[1] === 0x45 &&
-      header[2] === 0x4c &&
-      header[3] === 0x46) ||
-    asciiAt(header, 0, 2) === '#!'
-  ) {
-    return {
-      valid: false,
-      quarantined: true,
-      reason: 'File quarantined: executable binary signature is not permitted.',
-    };
-  }
-
-  const loweredHead = headText.trimStart().toLowerCase();
-  if (
-    loweredHead.startsWith('<!doctype html') ||
-    loweredHead.startsWith('<html') ||
-    loweredHead.startsWith('<script') ||
-    (expectedCategory === 'image' && loweredHead.includes('<svg'))
-  ) {
-    return {
-      valid: false,
-      quarantined: true,
-      reason: 'File quarantined: active markup/script payload detected.',
-    };
-  }
-
-  const lowerExt = ext.toLowerCase();
-  if (lowerExt === '.jpg' || lowerExt === '.jpeg') {
-    const ok = header.length >= 3 && header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
-    return ok
-      ? { valid: true, quarantined: false }
-      : { valid: false, quarantined: false, reason: 'File contents do not match JPEG signature.' };
-  }
-  if (lowerExt === '.png') {
-    const ok = bytesEqual(header, 0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    return ok
-      ? { valid: true, quarantined: false }
-      : { valid: false, quarantined: false, reason: 'File contents do not match PNG signature.' };
-  }
-  if (lowerExt === '.gif') {
-    const ok = asciiAt(header, 0, 4) === 'GIF8';
-    return ok
-      ? { valid: true, quarantined: false }
-      : { valid: false, quarantined: false, reason: 'File contents do not match GIF signature.' };
-  }
-  if (lowerExt === '.webp') {
-    const ok = asciiAt(header, 0, 4) === 'RIFF' && asciiAt(header, 8, 12) === 'WEBP';
-    return ok
-      ? { valid: true, quarantined: false }
-      : { valid: false, quarantined: false, reason: 'File contents do not match WEBP signature.' };
-  }
-  if (lowerExt === '.pdf') {
-    const ok = asciiAt(header, 0, 5) === '%PDF-';
-    return ok
-      ? { valid: true, quarantined: false }
-      : { valid: false, quarantined: false, reason: 'File contents do not match PDF signature.' };
-  }
-  if (lowerExt === '.mp4' || lowerExt === '.mov') {
-    const ok = asciiAt(header, 4, 8) === 'ftyp';
-    return ok
-      ? { valid: true, quarantined: false }
-      : {
-          valid: false,
-          quarantined: false,
-          reason: `File contents do not match ${lowerExt.toUpperCase()} container signature.`,
-        };
-  }
-  if (lowerExt === '.webm') {
-    const ok = bytesEqual(header, 0, [0x1a, 0x45, 0xdf, 0xa3]);
-    return ok
-      ? { valid: true, quarantined: false }
-      : { valid: false, quarantined: false, reason: 'File contents do not match WEBM container signature.' };
-  }
-  if (lowerExt === '.mp3') {
-    const hasId3 = asciiAt(header, 0, 3) === 'ID3';
-    const hasSync = header.length >= 2 && header[0] === 0xff && (header[1] & 0xe0) === 0xe0;
-    return hasId3 || hasSync
-      ? { valid: true, quarantined: false }
-      : { valid: false, quarantined: false, reason: 'File contents do not match MP3 signature.' };
-  }
-  if (lowerExt === '.wav') {
-    const ok = asciiAt(header, 0, 4) === 'RIFF' && asciiAt(header, 8, 12) === 'WAVE';
-    return ok
-      ? { valid: true, quarantined: false }
-      : { valid: false, quarantined: false, reason: 'File contents do not match WAV signature.' };
-  }
-  if (lowerExt === '.aac') {
-    const hasAdts = header.length >= 2 && header[0] === 0xff && (header[1] & 0xf0) === 0xf0;
-    const hasFtyp = asciiAt(header, 4, 8) === 'ftyp';
-    return hasAdts || hasFtyp
-      ? { valid: true, quarantined: false }
-      : { valid: false, quarantined: false, reason: 'File contents do not match AAC signature.' };
-  }
-  if (lowerExt === '.ogg') {
-    const ok = asciiAt(header, 0, 4) === 'OggS';
-    return ok
-      ? { valid: true, quarantined: false }
-      : { valid: false, quarantined: false, reason: 'File contents do not match OGG signature.' };
-  }
-
-  return { valid: false, quarantined: false, reason: 'Unsupported file format.' };
 }
 
 function toHex(buf: ArrayBuffer): string {
@@ -272,19 +128,15 @@ export async function saveLocalMediaUpload(params: {
   const user = auth.currentUser;
   if (!user) throw new Error('You must be signed in to upload media.');
 
-  const format = getFormatByExtension(file.name);
+  const format = getFormatByExtension(file.name, file.type);
   if (!format) {
     throw new Error(
-      'Unsupported file extension. Allowed: JPG, JPEG, PNG, WEBP, GIF, MP4, WEBM, MOV, MP3, WAV, AAC, OGG, PDF.'
+      'Unsupported file format. Supported: JPG, JPEG, PNG, WEBP, GIF, AVIF, BMP, MP4, WEBM, MOV, M4V, MKV, MP3, WAV, AAC, M4A, OGG, FLAC, PDF.'
     );
   }
   const normalizedMime = (file.type || '').toLowerCase().trim();
-  if (
-    normalizedMime &&
-    !format.mimeTypes.includes(normalizedMime) &&
-    normalizedMime !== 'application/octet-stream'
-  ) {
-    throw new Error(`MIME type "${normalizedMime}" does not match ${format.label} format.`);
+  if (!isMimeCompatibleWithCategory(normalizedMime, format.category)) {
+    throw new Error(`MIME type "${normalizedMime}" is not compatible with ${format.label} media.`);
   }
 
   const categoryLimit = getMaxFileSizeBytes(format.category);
@@ -301,7 +153,7 @@ export async function saveLocalMediaUpload(params: {
   onProgress(Math.round(file.size * 0.25), 'uploading');
 
   const headerBuf = new Uint8Array(await file.slice(0, 8192).arrayBuffer());
-  const sigResult = inspectClientFileSignature(headerBuf, format.category, format.ext);
+  const sigResult = inspectMediaSignature(headerBuf, format.category, format.ext);
   if (!sigResult.valid) {
     throw new Error(sigResult.reason || 'File failed security validation.');
   }
@@ -321,9 +173,9 @@ export async function saveLocalMediaUpload(params: {
   const fileId = createStableId('fil');
   const storageKey = createObjectStorageKey();
   const sanitizedName = sanitizeDisplayFileName(file.name);
-  const resolvedMime = format.mimeTypes.includes(normalizedMime)
-    ? normalizedMime
-    : format.mimeTypes[0];
+  const resolvedMime =
+    sigResult.detectedMime ||
+    (format.mimeTypes.includes(normalizedMime) ? normalizedMime : format.mimeTypes[0]);
 
   const db = await openStoreDb();
   const tx = db.transaction([OBJECTS_STORE], 'readwrite');

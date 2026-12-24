@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where(.vv-never-dark));
 
 @theme {
   --font-display: "Instrument Sans", system-ui, sans-serif;
@@ -28,6 +28,7 @@
 
 @layer base {
   html {
+    color-scheme: light;
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     text-rendering: optimizeLegibility;
@@ -53,23 +54,9 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  html.dark body {
-    background-color: #090d16;
-    background-image:
-      radial-gradient(at 14% 8%, rgba(34, 211, 238, 0.10) 0px, transparent 46%),
-      radial-gradient(at 86% 12%, rgba(217, 107, 15, 0.08) 0px, transparent 42%),
-      radial-gradient(at 50% 95%, rgba(14, 116, 144, 0.09) 0px, transparent 48%);
-    background-attachment: fixed;
-    color: #edf0f5;
-  }
-
   :focus-visible {
     outline: 2px solid #0891b2;
     outline-offset: 2px;
-  }
-
-  html.dark :focus-visible {
-    outline-color: #22d3ee;
   }
 }
 
@@ -85,14 +72,6 @@
     0 0 0 1px rgba(15, 23, 42, 0.055);
 }
 
-html.dark .vv-glass {
-  background: rgba(17, 23, 38, 0.64);
-  border: 1px solid rgba(255, 255, 255, 0.085);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.06) inset,
-    0 14px 34px -14px rgba(0, 0, 0, 0.5);
-}
-
 .vv-glass-strong {
   background: rgba(255, 255, 255, 0.82);
   -webkit-backdrop-filter: blur(24px) saturate(185%);
@@ -100,13 +79,6 @@ html.dark .vv-glass {
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.95) inset,
     0 6px 24px -12px rgba(15, 23, 42, 0.09);
-}
-
-html.dark .vv-glass-strong {
-  background: rgba(11, 16, 28, 0.78);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.05) inset,
-    0 8px 28px -12px rgba(0, 0, 0, 0.55);
 }
 
 .vv-glass-hero {
@@ -125,17 +97,12 @@ html.dark .vv-glass-strong {
     0 0 0 1px rgba(15, 23, 42, 0.05);
 }
 
-html.dark .vv-glass-hero {
-  background: linear-gradient(
-    135deg,
-    rgba(20, 28, 46, 0.72) 0%,
-    rgba(11, 34, 48, 0.58) 55%,
-    rgba(38, 24, 16, 0.52) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.08) inset,
-    0 18px 46px -18px rgba(0, 0, 0, 0.6);
+.vv-landing-doodle-bg {
+  background-color: #ffffff;
+  background-image: url("/assets/aistudio/bae65ebed5b41e0d903beff8aa95d3a2_a201c35e.jpg");
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: center center;
 }
 
 .tabular-nums {

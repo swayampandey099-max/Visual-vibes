@@ -9,18 +9,16 @@ import {
   FileVideo,
   FolderKanban,
   Lock,
-  Moon,
   Share2,
   ShieldCheck,
-  Sun,
   Upload,
 } from 'lucide-react';
 import { BrandLogo, OFFICIAL_LOGO_PATH } from './BrandLogo';
 
 const FLIP_WORDS = [
-  { text: 'Organize', colorClass: 'text-[#0891B2] dark:text-[#22D3EE]' },
-  { text: 'Preview', colorClass: 'text-[#D96B0F] dark:text-[#F59E0B]' },
-  { text: 'Share', colorClass: 'text-emerald-600 dark:text-emerald-400' },
+  { text: 'Organize', colorClass: 'text-[#0891B2]' },
+  { text: 'Preview', colorClass: 'text-[#D96B0F]' },
+  { text: 'Share', colorClass: 'text-emerald-600' },
 ] as const;
 
 const SHOWCASE_ITEMS = [
@@ -53,7 +51,7 @@ const SHOWCASE_ITEMS = [
 const FAQS = [
   {
     q: 'Which file formats can I upload to Visual Vibes?',
-    a: 'You can upload images (JPG, JPEG, PNG, WEBP, GIF — up to 500 MB), videos (MP4, WEBM, MOV — up to 5 GB), audio (MP3, WAV, AAC, OGG — up to 100 MB), and PDF documents (up to 100 MB).',
+    a: 'You can upload images (JPG, JPEG, PNG, WEBP, GIF, AVIF, BMP — up to 500 MB), videos (MP4, WEBM, MOV, M4V, MKV — up to 5 GB), audio (MP3, WAV, AAC, M4A, OGG, FLAC — up to 100 MB), and PDF documents (up to 100 MB).',
   },
   {
     q: 'Are my uploaded files private by default?',
@@ -74,15 +72,11 @@ const FAQS = [
 ];
 
 interface LandingPageProps {
-  theme: 'light' | 'dark';
-  onToggleTheme: () => void;
   onGetStarted: () => void;
   onSignIn: () => void;
 }
 
 export function LandingPage({
-  theme,
-  onToggleTheme,
   onGetStarted,
   onSignIn,
 }: LandingPageProps) {
@@ -113,18 +107,28 @@ export function LandingPage({
   }, []);
 
   return (
-    <div className="min-h-screen text-slate-900 dark:text-[#EDF0F5] transition-colors">
+    <div className="relative min-h-screen text-slate-900 overflow-x-clip">
+      {/* Fixed Full-Viewport Artwork Background + Measured White Readability Scrim */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 -z-20 vv-landing-doodle-bg pointer-events-none"
+      />
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 -z-10 bg-gradient-to-b from-white/50 via-white/35 to-white/65 pointer-events-none"
+      />
+
       {/* Floating Corner Controls (No full-width top bar) */}
       <a
         href="#top"
         aria-label="VISUAL VIBES home"
-        className={`fixed top-4 left-4 sm:top-6 sm:left-6 z-40 vv-glass-strong rounded-full pl-2 pr-4 py-1.5 shadow-lg transition-all duration-300 ${
+        className={`fixed top-4 left-4 sm:top-6 sm:left-6 z-40 rounded-full bg-white/90 backdrop-blur-xl border border-slate-200/90 pl-2 pr-4 py-1.5 shadow-lg transition-all duration-300 ${
           showFloatingBrand
             ? 'opacity-100 translate-y-0 pointer-events-auto'
             : 'opacity-0 -translate-y-2 pointer-events-none'
         }`}
       >
-        <BrandLogo size="sm" />
+        <BrandLogo size="sm" wordmarkClassName="text-slate-900" />
       </a>
 
       <button
@@ -138,12 +142,17 @@ export function LandingPage({
 
       <main id="top">
         {/* 1. Main Hero Screen — Centered Brand Showcase that Moves Up on Scroll */}
-        <section className="max-w-5xl mx-auto px-6 lg:px-8 min-h-[86vh] flex flex-col items-center justify-center text-center pt-20 pb-20">
+        <section className="relative max-w-5xl mx-auto px-6 lg:px-8 min-h-[88vh] flex flex-col items-center justify-center text-center pt-20 pb-20">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-4 inset-y-10 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.94)_0%,rgba(255,255,255,0.78)_55%,transparent_100%)] -z-10"
+          />
+
           <motion.div
             style={{ y: heroBrandY, scale: heroBrandScale, opacity: heroBrandOpacity }}
             className="flex flex-col items-center mb-8 will-change-transform"
           >
-            <div className="h-24 w-24 sm:h-28 sm:w-28 rounded-full overflow-hidden bg-[#0F121E] shadow-2xl shadow-slate-900/15 dark:shadow-black/50 mb-5">
+            <div className="h-24 w-24 sm:h-28 sm:w-28 rounded-full overflow-hidden bg-[#0F121E] shadow-2xl shadow-slate-900/20 mb-5">
               <img
                 src={OFFICIAL_LOGO_PATH}
                 alt="VISUAL VIBES logo"
@@ -153,7 +162,7 @@ export function LandingPage({
                 className="h-full w-full object-cover scale-[2.35]"
               />
             </div>
-            <span className="font-display font-bold tracking-tight text-slate-900 dark:text-slate-50 text-3xl sm:text-4xl lg:text-5xl">
+            <span className="font-display font-bold tracking-tight text-slate-900 text-3xl sm:text-4xl lg:text-5xl">
               VISUAL VIBES
             </span>
           </motion.div>
@@ -164,16 +173,14 @@ export function LandingPage({
             transition={{ duration: 0.45 }}
             className="flex flex-col items-center"
           >
-            <p className="text-sm font-medium text-[#0891B2] dark:text-[#22D3EE] mb-4">
+            <p className="text-sm font-semibold text-[#0891B2] mb-4">
               Secure multimedia workspace
             </p>
             <h1
-              className="font-display font-bold tracking-tight text-slate-900 dark:text-slate-50 leading-[1.12] max-w-3xl mb-5"
+              className="font-display font-bold tracking-tight text-slate-900 leading-[1.12] max-w-3xl mb-5"
               style={{ fontSize: 'clamp(2.1rem, 4.2vw, 3.6rem)' }}
             >
-              <span
-                className="relative inline-grid align-baseline text-center [perspective:700px] mr-[0.22em]"
-              >
+              <span className="relative inline-grid align-baseline text-center [perspective:700px] mr-[0.22em]">
                 {/* Invisible width anchor keeps surrounding headline perfectly steady */}
                 <span aria-hidden="true" className="col-start-1 row-start-1 invisible italic font-normal pr-[0.1em] select-none">
                   Organize
@@ -193,14 +200,14 @@ export function LandingPage({
               </span>
               your media with total control.
             </h1>
-            <p className="text-base lg:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl mb-9">
+            <p className="text-base lg:text-lg text-slate-700 leading-relaxed max-w-2xl mb-9 font-medium">
               Structured folders, smooth in-browser playback for images, video, audio, and PDFs, direct messaging, and permission-verified sharing in one private place.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4">
               <button
                 type="button"
                 onClick={onGetStarted}
-                className="inline-flex items-center gap-2 px-7 py-3.5 text-sm font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-full shadow-md shadow-[#D96B0F]/20 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 px-7 py-3.5 text-sm font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-full shadow-lg shadow-[#D96B0F]/25 transition-colors whitespace-nowrap shrink-0"
               >
                 <span>Get Started</span>
                 <ArrowRight className="h-4 w-4" />
@@ -208,26 +215,26 @@ export function LandingPage({
               <button
                 type="button"
                 onClick={onSignIn}
-                className="vv-glass px-7 py-3.5 text-sm font-semibold text-slate-800 dark:text-slate-100 hover:bg-white/75 dark:hover:bg-white/10 rounded-full transition-colors whitespace-nowrap shrink-0"
+                className="px-7 py-3.5 text-sm font-semibold text-slate-900 bg-white/90 hover:bg-white backdrop-blur-md border border-slate-300/90 rounded-full shadow-sm transition-colors whitespace-nowrap shrink-0"
               >
                 Sign In
               </button>
             </div>
-            <p className="mt-7 text-xs font-medium text-slate-500 dark:text-slate-400">
+            <p className="mt-7 text-xs font-semibold text-slate-600">
               Images · Video · Audio · PDF Documents
             </p>
           </motion.div>
         </section>
 
         {/* 3. Product Introduction */}
-        <section className="border-t border-slate-200/60 dark:border-white/10 py-16 lg:py-20 bg-white/45 dark:bg-[#111624]/45 backdrop-blur-md">
+        <section className="border-t border-slate-200/80 py-16 lg:py-20 bg-white/82 backdrop-blur-md">
           <div className="max-w-7xl mx-auto px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-5">
-              <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
+              <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900">
                 Built for teams and creators who take media delivery seriously.
               </h2>
             </div>
-            <div className="lg:col-span-7 text-base text-slate-600 dark:text-slate-300 leading-relaxed space-y-4">
+            <div className="lg:col-span-7 text-base text-slate-700 leading-relaxed space-y-4">
               <p>
                 Generic cloud folders scatter high-resolution assets behind clunky previews, while open link hosts sacrifice privacy. VISUAL VIBES combines effortless organization with crisp viewing for photography, video, audio, and PDF decks.
               </p>
@@ -239,13 +246,13 @@ export function LandingPage({
         </section>
 
         {/* 4. How Visual Vibes Works */}
-        <section id="how-it-works" className="border-t border-slate-200 dark:border-[#232D45] py-20 lg:py-24">
+        <section id="how-it-works" className="border-t border-slate-200/80 py-20 lg:py-24 bg-white/75 backdrop-blur-sm">
           <div className="max-w-7xl mx-auto px-6 lg:px-8">
             <div className="max-w-2xl mb-14">
-              <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50 mb-3">
+              <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 mb-3">
                 How Visual Vibes works
               </h2>
-              <p className="text-base text-slate-600 dark:text-slate-400">
+              <p className="text-base text-slate-600">
                 Three clear steps from raw upload to verified delivery.
               </p>
             </div>
@@ -272,18 +279,18 @@ export function LandingPage({
               ].map((step) => (
                 <div
                   key={step.num}
-                  className="pt-6 border-t border-slate-200 dark:border-[#232D45]"
+                  className="pt-6 border-t border-slate-300/80"
                 >
                   <div className="flex items-center justify-between mb-5">
-                    <span className="text-sm font-semibold text-[#0891B2] dark:text-[#22D3EE] tabular-nums">
+                    <span className="text-sm font-semibold text-[#0891B2] tabular-nums">
                       {step.num}
                     </span>
-                    <step.icon className="h-5 w-5 text-slate-500 dark:text-slate-400" />
+                    <step.icon className="h-5 w-5 text-slate-500" />
                   </div>
-                  <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">
+                  <h3 className="text-lg font-semibold text-slate-900 mb-2">
                     {step.title}
                   </h3>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                  <p className="text-sm text-slate-700 leading-relaxed">
                     {step.desc}
                   </p>
                 </div>
@@ -293,46 +300,46 @@ export function LandingPage({
         </section>
 
         {/* 5. Core Features — Frosted Glass Highlight Bento */}
-        <section id="features" className="border-t border-slate-200/60 dark:border-white/10 py-20 lg:py-24">
+        <section id="features" className="border-t border-slate-200/80 py-20 lg:py-24">
           <div className="max-w-7xl mx-auto px-6 lg:px-8">
-            <div className="max-w-2xl mb-14">
-              <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50 mb-3">
+            <div className="max-w-2xl mb-14 rounded-2xl bg-white/88 backdrop-blur-md px-6 py-5 border border-slate-200/90 shadow-sm w-fit">
+              <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 mb-2">
                 Everything you need to share media beautifully
               </h2>
-              <p className="text-base text-slate-600 dark:text-slate-400">
+              <p className="text-base text-slate-600">
                 Smooth workflows across desktop and mobile, built around speed and privacy.
               </p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <div className="md:col-span-2 vv-glass-hero rounded-2xl p-7">
-                <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">
+              <div className="md:col-span-2 rounded-2xl p-7 bg-white/88 backdrop-blur-lg border border-slate-200/90 shadow-lg shadow-slate-900/5">
+                <h3 className="text-lg font-semibold text-slate-900 mb-2">
                   Smooth large-file uploads
                 </h3>
-                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
+                <p className="text-sm text-slate-700 leading-relaxed max-w-xl">
                   Upload photos up to 500 MB and videos up to 5 GB with live progress, pause and resume controls, and automatic recovery if your network disconnects.
                 </p>
               </div>
-              <div className="vv-glass rounded-2xl p-7">
-                <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">
+              <div className="rounded-2xl p-7 bg-white/88 backdrop-blur-lg border border-slate-200/90 shadow-lg shadow-slate-900/5">
+                <h3 className="text-lg font-semibold text-slate-900 mb-2">
                   Distraction-free viewer
                 </h3>
-                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                <p className="text-sm text-slate-700 leading-relaxed">
                   Smooth zoom for photography, crisp video and audio playback, and clean PDF review on any screen.
                 </p>
               </div>
-              <div className="vv-glass rounded-2xl p-7">
-                <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">
+              <div className="rounded-2xl p-7 bg-white/88 backdrop-blur-lg border border-slate-200/90 shadow-lg shadow-slate-900/5">
+                <h3 className="text-lg font-semibold text-slate-900 mb-2">
                   Flexible sharing &amp; DMs
                 </h3>
-                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                <p className="text-sm text-slate-700 leading-relaxed">
                   Password-protected links, expiry dates, private shares, and real-time direct messages with creators.
                 </p>
               </div>
-              <div className="md:col-span-2 vv-glass rounded-2xl p-7">
-                <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">
+              <div className="md:col-span-2 rounded-2xl p-7 bg-white/88 backdrop-blur-lg border border-slate-200/90 shadow-lg shadow-slate-900/5">
+                <h3 className="text-lg font-semibold text-slate-900 mb-2">
                   Built for mobile &amp; desktop
                 </h3>
-                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
+                <p className="text-sm text-slate-700 leading-relaxed max-w-xl">
                   Switch seamlessly between your phone and desktop with instant messaging, fast search, organized folders, and your personal Visual Feed.
                 </p>
               </div>
@@ -341,14 +348,14 @@ export function LandingPage({
         </section>
 
         {/* 6. Multimedia-Sharing Showcase */}
-        <section id="showcase" className="border-t border-slate-200 dark:border-[#232D45] py-20 lg:py-24">
+        <section id="showcase" className="border-t border-slate-200/80 py-20 lg:py-24 bg-white/80 backdrop-blur-sm">
           <div className="max-w-7xl mx-auto px-6 lg:px-8">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-12">
               <div>
-                <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50 mb-2">
+                <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 mb-2">
                   Designed for every visual and audio format
                 </h2>
-                <p className="text-base text-slate-600 dark:text-slate-400">
+                <p className="text-base text-slate-600">
                   Consistent browsing and crisp previews across photography, cinema, audio stems, and briefs.
                 </p>
               </div>
@@ -357,7 +364,7 @@ export function LandingPage({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
               {SHOWCASE_ITEMS.map((item) => (
                 <article key={item.title} className="group">
-                  <div className="aspect-[4/3] rounded-xl overflow-hidden border border-slate-200 dark:border-[#232D45] bg-[#111624] mb-3">
+                  <div className="aspect-[4/3] rounded-xl overflow-hidden border border-slate-200 bg-[#111624] mb-3 shadow-sm">
                     {!failedImages[item.src] ? (
                       <img
                         src={item.src}
@@ -369,15 +376,15 @@ export function LandingPage({
                         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />
                     ) : (
-                      <div className="h-full w-full flex items-center justify-center bg-[#171E30] text-slate-400 text-xs">
+                      <div className="h-full w-full flex items-center justify-center bg-[#171E30] text-slate-300 text-xs">
                         {item.title}
                       </div>
                     )}
                   </div>
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  <h3 className="text-sm font-semibold text-slate-900">
                     {item.title}
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{item.meta}</p>
+                  <p className="text-xs text-slate-600 mt-1">{item.meta}</p>
                 </article>
               ))}
             </div>
@@ -385,17 +392,17 @@ export function LandingPage({
         </section>
 
         {/* 7. Security & Privacy Section */}
-        <section id="security" className="border-t border-slate-200/60 dark:border-white/10 py-20 lg:py-24 bg-white/45 dark:bg-[#111624]/45 backdrop-blur-md">
+        <section id="security" className="border-t border-slate-200/80 py-20 lg:py-24 bg-white/82 backdrop-blur-md">
           <div className="max-w-7xl mx-auto px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12">
             <div className="lg:col-span-5">
-              <div className="inline-flex items-center gap-2 text-sm font-medium text-[#0891B2] dark:text-[#22D3EE] mb-4">
+              <div className="inline-flex items-center gap-2 text-sm font-semibold text-[#0891B2] mb-4">
                 <ShieldCheck className="h-4 w-4" />
                 <span>Privacy first</span>
               </div>
-              <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50 mb-4">
+              <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 mb-4">
                 Protected at every step.
               </h2>
-              <p className="text-sm lg:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p className="text-sm lg:text-base text-slate-700 leading-relaxed">
                 You decide who sees your work, whether downloads are allowed, and when shared links expire.
               </p>
             </div>
@@ -420,15 +427,15 @@ export function LandingPage({
               ].map((sec) => (
                 <div
                   key={sec.title}
-                  className="vv-glass rounded-2xl p-5"
+                  className="rounded-2xl p-5 bg-white/90 border border-slate-200/90 shadow-sm"
                 >
                   <div className="flex items-center gap-2 mb-1.5">
-                    <Lock className="h-3.5 w-3.5 text-[#D96B0F] dark:text-[#F59E0B]" />
-                    <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    <Lock className="h-3.5 w-3.5 text-[#D96B0F]" />
+                    <h3 className="text-sm font-semibold text-slate-900">
                       {sec.title}
                     </h3>
                   </div>
-                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <p className="text-sm text-slate-700 leading-relaxed">
                     {sec.desc}
                   </p>
                 </div>
@@ -438,32 +445,32 @@ export function LandingPage({
         </section>
 
         {/* 8. Supported Formats Section */}
-        <section className="border-t border-slate-200/60 dark:border-white/10 py-20 lg:py-24">
+        <section className="border-t border-slate-200/80 py-20 lg:py-24">
           <div className="max-w-7xl mx-auto px-6 lg:px-8">
-            <div className="max-w-2xl mb-12">
-              <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50 mb-3">
+            <div className="max-w-2xl mb-12 rounded-2xl bg-white/88 backdrop-blur-md px-6 py-5 border border-slate-200/90 shadow-sm w-fit">
+              <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 mb-2">
                 Supported formats &amp; limits
               </h2>
-              <p className="text-base text-slate-600 dark:text-slate-400">
+              <p className="text-base text-slate-600">
                 Built for high-resolution photography, long-form video, studio audio, and review documents.
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
               {[
-                { icon: FileImage, title: 'Images', formats: 'JPG, PNG, WEBP, GIF · Up to 500 MB' },
-                { icon: FileVideo, title: 'Videos', formats: 'MP4, WEBM, MOV · Up to 5 GB' },
-                { icon: FileAudio, title: 'Audio', formats: 'MP3, WAV, AAC, OGG · Up to 100 MB' },
+                { icon: FileImage, title: 'Images', formats: 'JPG, PNG, WEBP, GIF, AVIF, BMP · Up to 500 MB' },
+                { icon: FileVideo, title: 'Videos', formats: 'MP4, WEBM, MOV, M4V, MKV · Up to 5 GB' },
+                { icon: FileAudio, title: 'Audio', formats: 'MP3, WAV, AAC, M4A, OGG, FLAC · Up to 100 MB' },
                 { icon: FileText, title: 'Documents', formats: 'PDF · Up to 100 MB' },
               ].map((cat) => (
                 <div
                   key={cat.title}
-                  className="vv-glass rounded-2xl p-6"
+                  className="rounded-2xl p-6 bg-white/88 backdrop-blur-lg border border-slate-200/90 shadow-lg shadow-slate-900/5"
                 >
-                  <cat.icon className="h-5 w-5 text-[#0891B2] dark:text-[#22D3EE] mb-4" />
-                  <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  <cat.icon className="h-5 w-5 text-[#0891B2] mb-4" />
+                  <h3 className="text-base font-semibold text-slate-900">
                     {cat.title}
                   </h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5">
+                  <p className="text-xs text-slate-700 mt-1.5">
                     {cat.formats}
                   </p>
                 </div>
@@ -473,12 +480,12 @@ export function LandingPage({
         </section>
 
         {/* 9. FAQ Section */}
-        <section id="faq" className="border-t border-slate-200 dark:border-[#232D45] py-20 lg:py-24 bg-white dark:bg-[#111624]">
+        <section id="faq" className="border-t border-slate-200/80 py-20 lg:py-24 bg-white/85 backdrop-blur-md">
           <div className="max-w-3xl mx-auto px-6 lg:px-8">
-            <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50 mb-10 text-center">
+            <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 mb-10 text-center">
               Frequently asked questions
             </h2>
-            <div className="divide-y divide-slate-200 dark:divide-[#232D45] border-y border-slate-200 dark:border-[#232D45]">
+            <div className="divide-y divide-slate-200 border-y border-slate-200">
               {FAQS.map((item, idx) => {
                 const isOpen = openFaq === idx;
                 return (
@@ -489,7 +496,7 @@ export function LandingPage({
                       aria-expanded={isOpen}
                       className="w-full py-5 flex items-center justify-between gap-4 text-left"
                     >
-                      <span className="text-sm sm:text-base font-medium text-slate-900 dark:text-slate-100">
+                      <span className="text-sm sm:text-base font-medium text-slate-900">
                         {item.q}
                       </span>
                       <ChevronDown
@@ -499,7 +506,7 @@ export function LandingPage({
                       />
                     </button>
                     {isOpen && (
-                      <p className="pb-5 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                      <p className="pb-5 text-sm text-slate-700 leading-relaxed">
                         {item.a}
                       </p>
                     )}
@@ -508,8 +515,8 @@ export function LandingPage({
               })}
             </div>
 
-            <div className="mt-14 vv-glass-hero rounded-2xl p-8 text-center">
-              <h3 className="text-xl font-semibold text-slate-900 dark:text-slate-100 mb-3">
+            <div className="mt-14 rounded-2xl p-8 text-center bg-white/95 border border-slate-200 shadow-lg shadow-slate-900/5">
+              <h3 className="text-xl font-semibold text-slate-900 mb-3">
                 Ready to organize your multimedia library?
               </h3>
               <button
@@ -526,33 +533,24 @@ export function LandingPage({
       </main>
 
       {/* 10. Footer */}
-      <footer className="border-t border-slate-200 dark:border-[#232D45] py-10">
+      <footer className="border-t border-slate-200/80 py-10 bg-white/88 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-6">
-            <BrandLogo size="sm" />
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <BrandLogo size="sm" wordmarkClassName="text-slate-900" />
+            <span className="text-xs text-slate-500">
               © {new Date().getFullYear()} VISUAL VIBES
             </span>
           </div>
-          <div className="flex items-center gap-6 text-xs text-slate-600 dark:text-slate-400">
-            <a href="#features" className="hover:text-slate-900 dark:hover:text-white transition-colors">
+          <div className="flex items-center gap-6 text-xs text-slate-600">
+            <a href="#features" className="hover:text-slate-900 transition-colors">
               Features
             </a>
-            <a href="#security" className="hover:text-slate-900 dark:hover:text-white transition-colors">
+            <a href="#security" className="hover:text-slate-900 transition-colors">
               Security
             </a>
-            <a href="#faq" className="hover:text-slate-900 dark:hover:text-white transition-colors">
+            <a href="#faq" className="hover:text-slate-900 transition-colors">
               FAQ
             </a>
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-              className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors"
-            >
-              {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-              <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
-            </button>
           </div>
         </div>
       </footer>

@@ -76,7 +76,7 @@ export function UploadManagerPanel({
     const rejected: string[] = [];
 
     for (const file of Array.from(fileList)) {
-      const fmt = getFormatByExtension(file.name);
+      const fmt = getFormatByExtension(file.name, file.type);
       if (!fmt) {
         rejected.push(`${file.name} (unsupported format)`);
         continue;

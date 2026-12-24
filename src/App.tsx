@@ -10,13 +10,11 @@ import {
   LogOut,
   Menu,
   MessageSquare,
-  Moon,
   Search,
   Settings,
   Share2,
   Shield,
   Star,
-  Sun,
   Trash2,
   Undo2,
   UploadCloud,
@@ -127,11 +125,6 @@ function WorkspaceApp() {
   const [authUser, setAuthUser] = useState<FirebaseAuthUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
 
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    const saved = localStorage.getItem('vv_theme');
-    return saved === 'light' ? 'light' : 'dark';
-  });
-
   const [activeView, setActiveView] = useState<AppView>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -198,13 +191,11 @@ function WorkspaceApp() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Sync Tailwind dark mode class
+  // Ensure light-only appearance
   useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'dark') root.classList.add('dark');
-    else root.classList.remove('dark');
-    localStorage.setItem('vv_theme', theme);
-  }, [theme]);
+    document.documentElement.classList.remove('dark');
+    localStorage.removeItem('vv_theme');
+  }, []);
 
   // Listen to popstate for /share/:token navigation
   useEffect(() => {
@@ -226,9 +217,6 @@ function WorkspaceApp() {
         try {
           const p = await ensureUserProfile(user);
           setProfile(p);
-          if (p.theme === 'light' || p.theme === 'dark') {
-            setTheme(p.theme);
-          }
           setAuthScreen('none');
           if (sessionRecordedRef.current !== user.uid) {
             sessionRecordedRef.current = user.uid;
@@ -588,8 +576,6 @@ function WorkspaceApp() {
     }
     return (
       <LandingPage
-        theme={theme}
-        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         onGetStarted={() => setAuthScreen('register')}
         onSignIn={() => setAuthScreen('signin')}
       />
@@ -859,15 +845,6 @@ function WorkspaceApp() {
             >
               <Search className="h-4 w-4" />
             </button>
-            <button
-              type="button"
-              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-              aria-label="Toggle color theme"
-              className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#171E30]"
-            >
-              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
-
             <div className="relative">
               <button
                 type="button"
@@ -1156,8 +1133,6 @@ function WorkspaceApp() {
                   usedBytes={usedBytes}
                   sessions={sessions}
                   currentSessionId={currentSessionId}
-                  theme={theme}
-                  onSetTheme={setTheme}
                   onRefresh={() => void refreshWorkspace()}
                   onDeleteAccount={handleDeleteAccount}
                 />
@@ -1243,7 +1218,6 @@ function WorkspaceApp() {
         files={files}
         folders={folders}
         isAdmin={isAdmin}
-        theme={theme}
         onClose={() => setCommandOpen(false)}
         onNavigate={(view) => setActiveView(view)}
         onOpenFolder={(folderId) => {
@@ -1257,7 +1231,6 @@ function WorkspaceApp() {
           setUploadFolderId(currentFolderId);
           setActiveView('uploads');
         }}
-        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         onPromptCreateFolder={() => {
           setActiveView('files');
           setNewFolderSignal((n) => n + 1);

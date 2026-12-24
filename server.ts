@@ -11,6 +11,7 @@ import {
   UPLOAD_CHUNK_SIZE_BYTES,
   formatBytes,
   getFormatByExtension,
+  isMimeCompatibleWithCategory,
   sanitizeDisplayFileName,
 } from './src/shared/mediaConfig.ts';
 import { createObjectStorageKey, createStableId } from './src/shared/ids.ts';
@@ -263,7 +264,7 @@ app.post(
       return;
     }
     const { fileName, mimeType, sizeBytes } = parsed.data;
-    const format = getFormatByExtension(fileName);
+    const format = getFormatByExtension(fileName, mimeType);
     if (!format) {
       const state = loadMetaState();
       state.stats.uploadsRejected += 1;
@@ -274,17 +275,17 @@ app.post(
       });
       saveMetaState(state);
       res.status(400).json({
-        error: 'Unsupported file extension. Allowed: JPG, JPEG, PNG, WEBP, GIF, MP4, WEBM, MOV, MP3, WAV, AAC, OGG, PDF.',
+        error: 'Unsupported file format. Allowed: JPG, JPEG, PNG, WEBP, GIF, AVIF, BMP, MP4, WEBM, MOV, M4V, MKV, MP3, WAV, AAC, M4A, OGG, FLAC, PDF.',
       });
       return;
     }
     const normalizedMime = mimeType.toLowerCase().trim();
-    if (normalizedMime && !format.mimeTypes.includes(normalizedMime) && normalizedMime !== 'application/octet-stream') {
+    if (!isMimeCompatibleWithCategory(normalizedMime, format.category)) {
       const state = loadMetaState();
       state.stats.uploadsRejected += 1;
       saveMetaState(state);
       res.status(400).json({
-        error: `MIME type "${normalizedMime}" does not match ${format.label} format.`,
+        error: `MIME type "${normalizedMime}" is not compatible with ${format.label} media.`,
       });
       return;
     }
@@ -413,6 +414,8 @@ app.post(
         (obj) => obj.ownerUid === session.ownerUid && obj.sha256 === sha256
       );
 
+      const resolvedMime = sigResult.detectedMime || session.mimeType;
+
       state.objects[session.fileId] = {
         fileId: session.fileId,
         storageKey,
@@ -420,7 +423,7 @@ app.post(
         ownerEmail: session.ownerEmail,
         fileName: session.sanitizedName,
         originalName: session.originalName,
-        mimeType: session.mimeType,
+        mimeType: resolvedMime,
         extension: session.extension,
         mediaType: session.mediaType,
         sizeBytes: totalWritten,
@@ -438,7 +441,7 @@ app.post(
         storageKey,
         fileName: session.sanitizedName,
         originalName: session.originalName,
-        mimeType: session.mimeType,
+        mimeType: resolvedMime,
         extension: session.extension,
         mediaType: session.mediaType,
         sizeBytes: totalWritten,
