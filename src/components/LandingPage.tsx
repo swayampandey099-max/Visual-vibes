@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useState } from 'react';
+import { motion, useScroll, useTransform } from 'framer-motion';
 import {
   ArrowRight,
   ChevronDown,
@@ -15,9 +15,8 @@ import {
   Sun,
   Upload,
 } from 'lucide-react';
-import { BrandLogo } from './BrandLogo';
+import { BrandLogo, OFFICIAL_LOGO_PATH } from './BrandLogo';
 
-const HERO_IMG = '/src/assets/images/hero_media_workspace_1798106984228.jpg';
 const SHOWCASE_ITEMS = [
   {
     src: '/src/assets/images/showcase_photography_1798106983301.jpg',
@@ -83,137 +82,107 @@ export function LandingPage({
 }: LandingPageProps) {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [showFloatingBrand, setShowFloatingBrand] = useState(false);
+
+  const { scrollY } = useScroll();
+  const heroBrandY = useTransform(scrollY, [0, 320], [0, -140]);
+  const heroBrandScale = useTransform(scrollY, [0, 320], [1, 0.72]);
+  const heroBrandOpacity = useTransform(scrollY, [0, 220, 320], [1, 0.65, 0]);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setShowFloatingBrand(window.scrollY > 180);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   return (
     <div className="min-h-screen text-slate-900 dark:text-[#EDF0F5] transition-colors">
-      {/* 1. Navigation Bar — Strict 3-zone Top Bar Contract */}
-      <header className="sticky top-0 z-40 border-b border-slate-200/70 dark:border-white/10 vv-glass-strong">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-          <a href="#top" className="shrink-0">
-            <BrandLogo size="sm" />
-          </a>
+      {/* Floating Corner Controls (No full-width top bar) */}
+      <a
+        href="#top"
+        aria-label="VISUAL VIBES home"
+        className={`fixed top-4 left-4 sm:top-6 sm:left-6 z-40 vv-glass-strong rounded-full pl-2 pr-4 py-1.5 shadow-lg transition-all duration-300 ${
+          showFloatingBrand
+            ? 'opacity-100 translate-y-0 pointer-events-auto'
+            : 'opacity-0 -translate-y-2 pointer-events-none'
+        }`}
+      >
+        <BrandLogo size="sm" />
+      </a>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-300">
-            <a
-              href="#how-it-works"
-              className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              How It Works
-            </a>
-            <a
-              href="#features"
-              className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Features
-            </a>
-            <a
-              href="#showcase"
-              className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Showcase
-            </a>
-            <a
-              href="#security"
-              className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Security
-            </a>
-            <a
-              href="#faq"
-              className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              FAQ
-            </a>
-          </nav>
-
-          <div className="shrink-0">
-            <button
-              type="button"
-              onClick={onGetStarted}
-              className="px-4 py-2 text-sm font-medium text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              Get Started
-            </button>
-          </div>
-        </div>
-      </header>
+      <button
+        type="button"
+        onClick={onGetStarted}
+        className="fixed top-4 right-4 sm:top-6 sm:right-6 z-40 inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-full shadow-lg shadow-[#D96B0F]/25 transition-all whitespace-nowrap"
+      >
+        <span>Get Started</span>
+        <ArrowRight className="h-4 w-4" />
+      </button>
 
       <main id="top">
-        {/* 2. Hero Section */}
-        <section className="max-w-7xl mx-auto px-6 lg:px-8 pt-14 pb-20 lg:pt-20 lg:pb-24">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45 }}
-              className="lg:col-span-6 flex flex-col justify-center"
-            >
-              <p className="text-sm font-medium text-[#0891B2] dark:text-[#22D3EE] mb-4">
-                Secure multimedia workspace
-              </p>
-              <h1
-                className="font-display font-bold tracking-tight text-slate-900 dark:text-slate-50 leading-[1.08] mb-5"
-                style={{ fontSize: 'clamp(2.25rem, 4vw, 3.6rem)' }}
-              >
-                Organize, preview, and share your media with total control.
-              </h1>
-              <p className="text-base lg:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl mb-8">
-                VISUAL VIBES brings structured folder organization, fast in-browser playback for images, video, audio, and PDFs, and permission-verified sharing into one private ecosystem.
-              </p>
-              <div className="flex flex-wrap items-center gap-4">
-                <button
-                  type="button"
-                  onClick={onGetStarted}
-                  className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg transition-colors whitespace-nowrap shrink-0"
-                >
-                  <span>Get Started</span>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={onSignIn}
-                  className="px-6 py-3 text-sm font-semibold text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-[#232D45] hover:bg-slate-100 dark:hover:bg-[#171E30] rounded-lg transition-colors whitespace-nowrap shrink-0"
-                >
-                  Sign In
-                </button>
-              </div>
-              <p className="mt-6 text-xs text-slate-500 dark:text-slate-400">
-                Images · Video · Audio · PDF Documents
-              </p>
-            </motion.div>
+        {/* 1. Main Hero Screen — Centered Brand Showcase that Moves Up on Scroll */}
+        <section className="max-w-5xl mx-auto px-6 lg:px-8 min-h-[86vh] flex flex-col items-center justify-center text-center pt-20 pb-20">
+          <motion.div
+            style={{ y: heroBrandY, scale: heroBrandScale, opacity: heroBrandOpacity }}
+            className="flex flex-col items-center mb-8 will-change-transform"
+          >
+            <div className="h-24 w-24 sm:h-28 sm:w-28 rounded-3xl overflow-hidden bg-[#0F121E] border border-slate-300/60 dark:border-white/15 shadow-2xl shadow-slate-900/15 dark:shadow-black/50 mb-5">
+              <img
+                src={OFFICIAL_LOGO_PATH}
+                alt="VISUAL VIBES logo"
+                referrerPolicy="no-referrer"
+                decoding="async"
+                fetchPriority="high"
+                className="h-full w-full object-cover scale-[2.35]"
+              />
+            </div>
+            <span className="font-display font-bold tracking-tight text-slate-900 dark:text-slate-50 text-3xl sm:text-4xl lg:text-5xl">
+              VISUAL VIBES
+            </span>
+          </motion.div>
 
-            <motion.div
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.5, delay: 0.08 }}
-              className="lg:col-span-6"
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45 }}
+            className="flex flex-col items-center"
+          >
+            <p className="text-sm font-medium text-[#0891B2] dark:text-[#22D3EE] mb-4">
+              Secure multimedia workspace
+            </p>
+            <h1
+              className="font-display font-bold tracking-tight text-slate-900 dark:text-slate-50 leading-[1.08] max-w-3xl mb-5"
+              style={{ fontSize: 'clamp(2.1rem, 4.2vw, 3.6rem)' }}
             >
-              <div className="relative h-full min-h-[300px] lg:min-h-[420px] rounded-2xl overflow-hidden border border-slate-200 dark:border-[#232D45] bg-[#111624]">
-                {!failedImages[HERO_IMG] ? (
-                  <img
-                    src={HERO_IMG}
-                    alt="Creative studio desk displaying color-graded landscape media on a calibrated monitor"
-                    referrerPolicy="no-referrer"
-                    decoding="async"
-                    fetchPriority="high"
-                    onError={() => setFailedImages((p) => ({ ...p, [HERO_IMG]: true }))}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div className="h-full w-full flex items-center justify-center bg-gradient-to-br from-[#0F172A] to-[#0E7490]/40 p-8 text-slate-300 text-sm">
-                    VISUAL VIBES Media Studio
-                  </div>
-                )}
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0B0E17]/75 via-transparent to-transparent pointer-events-none" />
-                <div className="absolute bottom-4 left-4 right-4 rounded-xl bg-white/14 backdrop-blur-md border border-white/25 px-4 py-3 text-white">
-                  <p className="text-sm font-semibold">Private by default</p>
-                  <p className="text-xs text-slate-100/90 mt-0.5">
-                    Protected previews · Custom share controls · Instant messaging
-                  </p>
-                </div>
-              </div>
-            </motion.div>
-          </div>
+              Organize, preview, and share your media with total control.
+            </h1>
+            <p className="text-base lg:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl mb-9">
+              Structured folders, smooth in-browser playback for images, video, audio, and PDFs, direct messaging, and permission-verified sharing in one private place.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <button
+                type="button"
+                onClick={onGetStarted}
+                className="inline-flex items-center gap-2 px-7 py-3.5 text-sm font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-full shadow-md shadow-[#D96B0F]/20 transition-colors whitespace-nowrap shrink-0"
+              >
+                <span>Get Started</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={onSignIn}
+                className="vv-glass px-7 py-3.5 text-sm font-semibold text-slate-800 dark:text-slate-100 hover:bg-white/75 dark:hover:bg-white/10 rounded-full transition-colors whitespace-nowrap shrink-0"
+              >
+                Sign In
+              </button>
+            </div>
+            <p className="mt-7 text-xs font-medium text-slate-500 dark:text-slate-400">
+              Images · Video · Audio · PDF Documents
+            </p>
+          </motion.div>
         </section>
 
         {/* 3. Product Introduction */}
