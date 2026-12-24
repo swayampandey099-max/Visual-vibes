@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { requestSignedMediaUrl } from '../lib/apiClient';
-import { createReport, touchMediaFileAccess } from '../lib/firestoreService';
+import { createReport, touchMediaFileAccess } from '../services/database';
 import { formatBytes } from '../shared/mediaConfig';
 import type { MediaFileItem } from '../types/models';
 import { ProtectedMediaStage } from './ProtectedMediaStage';
@@ -158,8 +158,7 @@ export function MediaViewerModal({
         <div className="min-w-0">
           <h2 className="text-sm sm:text-base font-semibold truncate">{file.name}</h2>
           <p className="text-xs text-slate-400 tabular-nums truncate">
-            {file.mediaType.toUpperCase()} · {file.extension.replace('.', '').toUpperCase()} ·{' '}
-            {formatBytes(file.sizeBytes)} · Scan: {file.scanStatus}
+            {file.extension.replace('.', '').toUpperCase()} · {formatBytes(file.sizeBytes)}
           </p>
         </div>
 
@@ -174,7 +173,7 @@ export function MediaViewerModal({
               >
                 <Minus className="h-4 w-4" />
               </button>
-              <span className="font-mono text-xs tabular-nums w-11 text-center text-slate-300">
+              <span className="text-xs font-medium tabular-nums w-11 text-center text-slate-300">
                 {Math.round(zoom * 100)}%
               </span>
               <button

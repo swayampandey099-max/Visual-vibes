@@ -91,7 +91,7 @@ export function CommandPalette({
       { id: 'nav-messages', group: 'Navigation', label: 'Messages', meta: 'Direct messages & people', icon: MessageSquare, onRun: () => onNavigate('messages') },
       { id: 'nav-files', group: 'Navigation', label: 'My Files', meta: 'Media library', icon: FolderOpen, onRun: () => onNavigate('files') },
       { id: 'nav-recent', group: 'Navigation', label: 'Recent', meta: 'Recently opened', icon: Clock, onRun: () => onNavigate('recent') },
-      { id: 'nav-shared', group: 'Navigation', label: 'Shared', meta: 'Links & grants', icon: Share2, onRun: () => onNavigate('shared') },
+      { id: 'nav-shared', group: 'Navigation', label: 'Shared', meta: 'Links & access', icon: Share2, onRun: () => onNavigate('shared') },
       { id: 'nav-favourites', group: 'Navigation', label: 'Favourites', meta: 'Starred media', icon: Star, onRun: () => onNavigate('favourites') },
       { id: 'nav-uploads', group: 'Navigation', label: 'Uploads', meta: 'Queue & history', icon: UploadCloud, onRun: () => onNavigate('uploads') },
       { id: 'nav-trash', group: 'Navigation', label: 'Trash', meta: 'Deleted items', icon: Trash2, onRun: () => onNavigate('trash') },
@@ -190,10 +190,10 @@ export function CommandPalette({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-xl border border-[#E4E7EC] dark:border-[#232D45] bg-white dark:bg-[#111624] shadow-2xl overflow-hidden"
+        className="vv-glass-strong w-full max-w-xl rounded-xl shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[#E4E7EC] dark:border-[#232D45]">
+        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-200/70 dark:border-white/10">
           <Search className="h-4 w-4 text-slate-400 shrink-0" />
           <input
             ref={inputRef}
@@ -201,9 +201,9 @@ export function CommandPalette({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search files, folders, pages, or run an action..."
-            className="flex-1 bg-transparent text-sm text-[#14171F] dark:text-[#EDF0F5] placeholder:text-slate-400 focus:outline-none"
+            className="flex-1 bg-transparent text-sm text-[#0F172A] dark:text-[#EDF0F5] placeholder:text-slate-400 focus:outline-none"
           />
-          <kbd className="hidden sm:inline-block font-mono text-[10px] px-1.5 py-0.5 rounded border border-[#E4E7EC] dark:border-[#232D45] text-slate-500">
+          <kbd className="hidden sm:inline-block text-[11px] font-medium px-2 py-0.5 rounded border border-slate-200/80 dark:border-white/10 text-slate-500 dark:text-slate-400">
             ESC
           </kbd>
         </div>
@@ -243,7 +243,7 @@ export function CommandPalette({
                       <span className="text-sm font-medium truncate">{item.label}</span>
                     </span>
                     {item.meta && (
-                      <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500 shrink-0 tabular-nums">
+                      <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
                         {item.meta}
                       </span>
                     )}
@@ -254,9 +254,9 @@ export function CommandPalette({
           )}
         </div>
 
-        <div className="px-4 py-2 border-t border-[#E4E7EC] dark:border-[#232D45] flex items-center justify-between text-[11px] text-slate-400">
+        <div className="px-4 py-2.5 border-t border-slate-200/70 dark:border-white/10 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
           <span>Use arrow keys to navigate, Enter to select</span>
-          <span className="font-mono">Ctrl + K</span>
+          <span className="font-medium">Ctrl + K</span>
         </div>
       </div>
     </div>

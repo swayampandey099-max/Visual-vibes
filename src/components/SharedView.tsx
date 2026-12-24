@@ -8,7 +8,7 @@ import {
   revokePrivateShareDoc,
   updateMediaFile,
   updateSharedLinkDoc,
-} from '../lib/firestoreService';
+} from '../services/database';
 import { formatBytes } from '../shared/mediaConfig';
 import type {
   MediaFileItem,
@@ -86,7 +86,7 @@ export function SharedView({
         </p>
       </div>
 
-      <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#171E30]">
+      <div className="vv-glass inline-flex items-center gap-1 p-1 rounded-lg">
         <button
           type="button"
           onClick={() => setTab('links')}
@@ -123,7 +123,7 @@ export function SharedView({
       </div>
 
       {tab === 'links' && (
-        <div className="rounded-xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] overflow-x-auto">
+        <div className="vv-glass rounded-xl overflow-x-auto">
           {sharedLinks.length === 0 ? (
             <div className="py-14 px-6 text-center">
               <Link2 className="h-7 w-7 text-slate-400 mx-auto mb-3" />
@@ -209,7 +209,7 @@ export function SharedView({
       )}
 
       {tab === 'outgoing' && (
-        <div className="rounded-xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] overflow-x-auto">
+        <div className="vv-glass rounded-xl overflow-x-auto">
           {outgoingShares.length === 0 ? (
             <div className="py-14 px-6 text-center">
               <Users className="h-7 w-7 text-slate-400 mx-auto mb-3" />
@@ -264,7 +264,7 @@ export function SharedView({
       )}
 
       {tab === 'incoming' && (
-        <div className="rounded-xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] overflow-x-auto">
+        <div className="vv-glass rounded-xl overflow-x-auto">
           {sharedWithMe.length === 0 ? (
             <div className="py-14 px-6 text-center">
               <Users className="h-7 w-7 text-slate-400 mx-auto mb-3" />
@@ -291,7 +291,7 @@ export function SharedView({
                     <td className="py-3 px-4 text-slate-500 dark:text-slate-400">
                       {perm.ownerEmail}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                    <td className="py-3 px-4 text-right tabular-nums text-slate-600 dark:text-slate-300">
                       {formatBytes(perm.sizeBytes)}
                     </td>
                     <td className="py-3 px-4 text-slate-500 dark:text-slate-400">

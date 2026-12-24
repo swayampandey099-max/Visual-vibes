@@ -14,7 +14,6 @@ import {
   Plus,
   Rows3,
   Send,
-  ShieldCheck,
   Trash2,
   X,
 } from 'lucide-react';
@@ -36,7 +35,7 @@ import {
   makeSafeId,
   togglePostLike,
   togglePostSave,
-} from '../lib/firestoreService';
+} from '../services/database';
 import { formatBytes } from '../shared/mediaConfig';
 import type {
   FeedCommentItem,
@@ -152,7 +151,7 @@ function FeedCard({
   }
 
   return (
-    <article className="rounded-2xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] overflow-hidden">
+    <article className="vv-glass rounded-2xl overflow-hidden">
       {/* Header */}
       <div className="px-4 py-3.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
@@ -180,10 +179,6 @@ function FeedCard({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-medium text-[#0891B2] dark:text-[#22D3EE]">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>Protected</span>
-          </span>
           {canDelete ? (
             <button
               type="button"
@@ -319,8 +314,8 @@ function FeedCard({
               {post.tags.map((t) => `#${t}`).join(' ')}
             </p>
           )}
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            {post.mediaType.toUpperCase()} · {formatBytes(post.sizeBytes)} · Downloads disabled
+          <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            {post.mediaType.charAt(0).toUpperCase() + post.mediaType.slice(1)} · {formatBytes(post.sizeBytes)}
           </p>
         </div>
 
@@ -629,8 +624,8 @@ export function FeedView({
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
             Visual Feed
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Streamed view-only community showcase with watermarking and download protection enabled.
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+            Explore and share photos, videos, audio, and PDFs with the community.
           </p>
         </div>
 
@@ -682,7 +677,7 @@ export function FeedView({
       </div>
 
       {/* Stories / Highlights Strip */}
-      <div className="flex items-center gap-4 overflow-x-auto pb-2">
+      <div className="vv-glass rounded-2xl px-4 py-3.5 flex items-center gap-4 overflow-x-auto">
         <button
           type="button"
           onClick={() => {
@@ -744,13 +739,13 @@ export function FeedView({
           ))}
         </div>
       ) : posts.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] py-16 px-6 text-center">
+        <div className="vv-glass rounded-2xl py-16 px-6 text-center">
           <Compass className="h-9 w-9 text-[#0891B2] dark:text-[#22D3EE] mx-auto mb-3" />
           <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
             Be the first to share on Visual Feed
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-5 max-w-md mx-auto">
-            Publish photos, videos, audio clips, or PDFs directly from your library. Every feed post uses protected streaming with downloads turned off.
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 mb-5 max-w-md mx-auto">
+            Publish photos, videos, audio clips, or PDFs directly from your library.
           </p>
           <button
             type="button"

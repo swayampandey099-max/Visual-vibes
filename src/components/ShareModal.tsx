@@ -14,7 +14,7 @@ import {
   saveSharedLink,
   updateMediaFile,
   updateSharedLinkDoc,
-} from '../lib/firestoreService';
+} from '../services/database';
 import type { MediaFileItem, SharedLinkItem, SharingPermissionItem } from '../types/models';
 import { useToast } from './ToastProvider';
 

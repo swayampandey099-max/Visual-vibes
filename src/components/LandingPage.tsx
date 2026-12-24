@@ -48,23 +48,23 @@ const SHOWCASE_ITEMS = [
 const FAQS = [
   {
     q: 'Which file formats can I upload to Visual Vibes?',
-    a: 'Visual Vibes enforces an explicit allowlist covering images (JPG, JPEG, PNG, WEBP, GIF), videos (MP4, WEBM, MOV), audio (MP3, WAV, AAC, OGG), and documents (PDF). Files are verified by both MIME type and binary file signature before becoming available.',
+    a: 'You can upload images (JPG, JPEG, PNG, WEBP, GIF — up to 500 MB), videos (MP4, WEBM, MOV — up to 5 GB), audio (MP3, WAV, AAC, OGG — up to 100 MB), and PDF documents (up to 100 MB).',
   },
   {
-    q: 'Are my uploaded files publicly accessible by default?',
-    a: 'No. Every file is stored privately with a randomized storage identifier. Media previews and downloads require either an authenticated owner/recipient check or a valid, unrevoked share link token, served through short-lived signed access URLs.',
+    q: 'Are my uploaded files private by default?',
+    a: 'Yes. Everything you upload stays private until you choose to share it via a link, direct message, or community post.',
   },
   {
     q: 'Can I protect shared links with passwords and expiration dates?',
-    a: 'Yes. Public share links support optional passwords hashed on the server, custom expiration timestamps, download permission toggles, and instant revocation. Private shares restrict access exclusively to specified verified accounts.',
+    a: 'Yes. Shared links support optional passwords, expiration dates, view-only protection, and instant revocation whenever you want to turn off access.',
   },
   {
     q: 'How are large media uploads handled?',
-    a: 'Uploads are sent in resumable chunks directly to the verification pipeline with real-time progress tracking, automatic chunk retry on transient failures, cancellation controls, SHA-256 duplicate detection, and server-side security scanning.',
+    a: 'Large photos and videos upload smoothly with live progress, pause and resume controls, and automatic retries if your connection drops.',
   },
   {
     q: 'What happens when I delete a file?',
-    a: 'Deleting a file moves it to Trash where it can be restored anytime. Permanently deleting it removes both the binary object from private storage and its metadata record, revokes any associated share links, and releases your storage quota.',
+    a: 'Deleting a file moves it to Trash where you can restore it anytime. Permanently deleting it removes the file, disables its shared links, and frees up your storage space.',
   },
 ];
 
@@ -85,9 +85,9 @@ export function LandingPage({
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   return (
-    <div className="min-h-screen bg-[#F6F7F9] dark:bg-[#0B0E17] text-[#14171F] dark:text-[#EDF0F5] transition-colors">
+    <div className="min-h-screen text-slate-900 dark:text-[#EDF0F5] transition-colors">
       {/* 1. Navigation Bar — Strict 3-zone Top Bar Contract */}
-      <header className="sticky top-0 z-40 border-b border-[#E4E7EC]/90 dark:border-[#232D45]/80 bg-[#F6F7F9]/90 dark:bg-[#0B0E17]/90 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-slate-200/70 dark:border-white/10 vv-glass-strong">
         <div className="max-w-7xl mx-auto px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
           <a href="#top" className="shrink-0">
             <BrandLogo size="sm" />
@@ -205,13 +205,11 @@ export function LandingPage({
                   </div>
                 )}
                 <div className="absolute inset-0 bg-gradient-to-t from-[#0B0E17]/75 via-transparent to-transparent pointer-events-none" />
-                <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between gap-4 text-white">
-                  <div>
-                    <p className="text-sm font-semibold">Private-by-default library</p>
-                    <p className="text-xs text-slate-200 mt-0.5">
-                      Signed access links · Signature-checked uploads · Granular permissions
-                    </p>
-                  </div>
+                <div className="absolute bottom-4 left-4 right-4 rounded-xl bg-white/14 backdrop-blur-md border border-white/25 px-4 py-3 text-white">
+                  <p className="text-sm font-semibold">Private by default</p>
+                  <p className="text-xs text-slate-100/90 mt-0.5">
+                    Protected previews · Custom share controls · Instant messaging
+                  </p>
                 </div>
               </div>
             </motion.div>
@@ -219,7 +217,7 @@ export function LandingPage({
         </section>
 
         {/* 3. Product Introduction */}
-        <section className="border-t border-slate-200 dark:border-[#232D45] py-16 lg:py-20 bg-white dark:bg-[#111624]">
+        <section className="border-t border-slate-200/60 dark:border-white/10 py-16 lg:py-20 bg-white/45 dark:bg-[#111624]/45 backdrop-blur-md">
           <div className="max-w-7xl mx-auto px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-5">
               <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
@@ -228,10 +226,10 @@ export function LandingPage({
             </div>
             <div className="lg:col-span-7 text-base text-slate-600 dark:text-slate-300 leading-relaxed space-y-4">
               <p>
-                Generic cloud folders scatter high-resolution assets behind clunky previews, while open link hosts sacrifice privacy. VISUAL VIBES combines disciplined file organization with dedicated viewers for photography, cinema files, mastered audio, and PDF review decks.
+                Generic cloud folders scatter high-resolution assets behind clunky previews, while open link hosts sacrifice privacy. VISUAL VIBES combines effortless organization with crisp viewing for photography, video, audio, and PDF decks.
               </p>
               <p>
-                Every upload is validated on arrival, assigned an unpredictable private storage key, and delivered strictly through short-lived signed access tokens after server-side permission checks.
+                Share work confidently with password-protected links, connect with creators in real-time direct messages, and keep downloads locked whenever you need view-only delivery.
               </p>
             </div>
           </div>
@@ -253,8 +251,8 @@ export function LandingPage({
                 {
                   num: '01.',
                   icon: Upload,
-                  title: 'Upload and verify',
-                  desc: 'Drop multiple files into the chunked upload manager. Extensions, MIME types, file signatures, and content hashes are inspected before any file becomes ready.',
+                  title: 'Upload seamlessly',
+                  desc: 'Drop multiple photos, videos, audio tracks, or PDFs at once. Large files upload smoothly in parts with pause, resume, and automatic checks for safety.',
                 },
                 {
                   num: '02.',
@@ -274,7 +272,7 @@ export function LandingPage({
                   className="pt-6 border-t border-slate-200 dark:border-[#232D45]"
                 >
                   <div className="flex items-center justify-between mb-5">
-                    <span className="font-mono text-sm font-medium text-[#0891B2] dark:text-[#22D3EE] tabular-nums">
+                    <span className="text-sm font-semibold text-[#0891B2] dark:text-[#22D3EE] tabular-nums">
                       {step.num}
                     </span>
                     <step.icon className="h-5 w-5 text-slate-500 dark:text-slate-400" />
@@ -291,48 +289,48 @@ export function LandingPage({
           </div>
         </section>
 
-        {/* 5. Core Features — Asymmetric Bento Grid */}
-        <section id="features" className="border-t border-slate-200 dark:border-[#232D45] py-20 lg:py-24 bg-white dark:bg-[#111624]">
+        {/* 5. Core Features — Frosted Glass Highlight Bento */}
+        <section id="features" className="border-t border-slate-200/60 dark:border-white/10 py-20 lg:py-24">
           <div className="max-w-7xl mx-auto px-6 lg:px-8">
             <div className="max-w-2xl mb-14">
               <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50 mb-3">
-                Core platform capabilities
+                Everything you need to share media beautifully
               </h2>
               <p className="text-base text-slate-600 dark:text-slate-400">
-                Practical workflows designed around real multimedia storage, organization, and governance.
+                Smooth workflows across desktop and mobile, built around speed and privacy.
               </p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <div className="md:col-span-2 rounded-2xl border border-slate-200 dark:border-[#232D45] bg-[#F8FAFC] dark:bg-[#0B0E17] p-7">
+              <div className="md:col-span-2 vv-glass-hero rounded-2xl p-7">
                 <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">
-                  Chunked resumable upload manager
+                  Smooth large-file uploads
                 </h3>
-                <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-xl">
-                  Drag-and-drop multi-file uploads with live byte progress, per-file cancellation, automatic retry, SHA-256 duplicate warnings, and persistent upload job history.
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
+                  Upload photos up to 500 MB and videos up to 5 GB with live progress, pause and resume controls, and automatic recovery if your network disconnects.
                 </p>
               </div>
-              <div className="rounded-2xl border border-slate-200 dark:border-[#232D45] bg-[#F8FAFC] dark:bg-[#0B0E17] p-7">
+              <div className="vv-glass rounded-2xl p-7">
                 <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">
-                  Dedicated media viewer
+                  Distraction-free viewer
                 </h3>
-                <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Zoomable full-screen image inspection, seekable video and audio playback, and embedded PDF viewing.
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Smooth zoom for photography, crisp video and audio playback, and clean PDF review on any screen.
                 </p>
               </div>
-              <div className="rounded-2xl border border-slate-200 dark:border-[#232D45] bg-[#F8FAFC] dark:bg-[#0B0E17] p-7">
+              <div className="vv-glass rounded-2xl p-7">
                 <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">
-                  Public &amp; private sharing
+                  Flexible sharing &amp; DMs
                 </h3>
-                <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Unpredictable tokens, password protection, link expiry, download permissions, and user-specific grants.
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Password-protected links, expiry dates, private shares, and real-time direct messages with creators.
                 </p>
               </div>
-              <div className="md:col-span-2 rounded-2xl border border-slate-200 dark:border-[#232D45] bg-[#F8FAFC] dark:bg-[#0B0E17] p-7">
+              <div className="md:col-span-2 vv-glass rounded-2xl p-7">
                 <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">
-                  Administrative oversight &amp; audit trail
+                  Built for mobile &amp; desktop
                 </h3>
-                <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-xl">
-                  Role-isolated admin console to review platform storage consumption, manage user accounts and quotas, inspect immutable audit logs, resolve content reports, and monitor blocked uploads.
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
+                  Switch seamlessly between your phone and desktop with instant messaging, fast search, organized folders, and your personal Visual Feed.
                 </p>
               </div>
             </div>
@@ -384,42 +382,42 @@ export function LandingPage({
         </section>
 
         {/* 7. Security & Privacy Section */}
-        <section id="security" className="border-t border-slate-200 dark:border-[#232D45] py-20 lg:py-24 bg-white dark:bg-[#111624]">
+        <section id="security" className="border-t border-slate-200/60 dark:border-white/10 py-20 lg:py-24 bg-white/45 dark:bg-[#111624]/45 backdrop-blur-md">
           <div className="max-w-7xl mx-auto px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12">
             <div className="lg:col-span-5">
               <div className="inline-flex items-center gap-2 text-sm font-medium text-[#0891B2] dark:text-[#22D3EE] mb-4">
                 <ShieldCheck className="h-4 w-4" />
-                <span>Security architecture</span>
+                <span>Privacy first</span>
               </div>
               <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50 mb-4">
-                Server-verified access at every step.
+                Protected at every step.
               </h2>
-              <p className="text-sm lg:text-base text-slate-600 dark:text-slate-400 leading-relaxed">
-                Authorization never relies on hiding URLs or trusting browser state. Every upload, stream, download, share update, and administrative action is validated server-side.
+              <p className="text-sm lg:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                You decide who sees your work, whether downloads are allowed, and when shared links expire.
               </p>
             </div>
-            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-6">
+            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-5">
               {[
                 {
-                  title: 'File signature inspection',
-                  desc: 'Binary magic-byte checks reject renamed executables, scripts, and disguised HTML/SVG payloads before storage.',
+                  title: 'Private by default',
+                  desc: 'Nothing is public until you choose to share it with a link, message, or feed post.',
                 },
                 {
-                  title: 'Private object storage',
-                  desc: 'Files reside outside the public web root under randomized keys and stream solely via short-lived HMAC-signed URLs.',
+                  title: 'View-only protection',
+                  desc: 'Keep downloads turned off on shared media and showcase posts with clean watermarked playback.',
                 },
                 {
                   title: 'Password-protected links',
-                  desc: 'Share passwords are salted and hashed with scrypt and verified in constant time alongside rate limiting.',
+                  desc: 'Add optional passwords and expiry dates, or revoke access with a single tap.',
                 },
                 {
-                  title: 'PII & role isolation',
-                  desc: 'Database rules strictly isolate user emails, quotas, and admin controls behind verified identity checks.',
+                  title: 'Private creator messaging',
+                  desc: 'Connect and chat inside Visual Vibes without ever exposing your personal email address.',
                 },
               ].map((sec) => (
                 <div
                   key={sec.title}
-                  className="border-t border-slate-200 dark:border-[#232D45] pt-4"
+                  className="vv-glass rounded-2xl p-5"
                 >
                   <div className="flex items-center gap-2 mb-1.5">
                     <Lock className="h-3.5 w-3.5 text-[#D96B0F] dark:text-[#F59E0B]" />
@@ -427,7 +425,7 @@ export function LandingPage({
                       {sec.title}
                     </h3>
                   </div>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                     {sec.desc}
                   </p>
                 </div>
@@ -436,33 +434,33 @@ export function LandingPage({
           </div>
         </section>
 
-        {/* 8. Storage & Format Allowlist Section */}
-        <section className="border-t border-slate-200 dark:border-[#232D45] py-20 lg:py-24">
+        {/* 8. Supported Formats Section */}
+        <section className="border-t border-slate-200/60 dark:border-white/10 py-20 lg:py-24">
           <div className="max-w-7xl mx-auto px-6 lg:px-8">
             <div className="max-w-2xl mb-12">
               <h2 className="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50 mb-3">
-                Explicit format allowlist
+                Supported formats &amp; limits
               </h2>
               <p className="text-base text-slate-600 dark:text-slate-400">
-                Only approved multimedia and document formats are accepted, keeping libraries clean and predictable.
+                Built for high-resolution photography, long-form video, studio audio, and review documents.
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
               {[
-                { icon: FileImage, title: 'Images', formats: 'JPG · JPEG · PNG · WEBP · GIF' },
-                { icon: FileVideo, title: 'Videos', formats: 'MP4 · WEBM · MOV' },
-                { icon: FileAudio, title: 'Audio', formats: 'MP3 · WAV · AAC · OGG' },
-                { icon: FileText, title: 'Documents', formats: 'PDF' },
+                { icon: FileImage, title: 'Images', formats: 'JPG, PNG, WEBP, GIF · Up to 500 MB' },
+                { icon: FileVideo, title: 'Videos', formats: 'MP4, WEBM, MOV · Up to 5 GB' },
+                { icon: FileAudio, title: 'Audio', formats: 'MP3, WAV, AAC, OGG · Up to 100 MB' },
+                { icon: FileText, title: 'Documents', formats: 'PDF · Up to 100 MB' },
               ].map((cat) => (
                 <div
                   key={cat.title}
-                  className="rounded-xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] p-6"
+                  className="vv-glass rounded-2xl p-6"
                 >
                   <cat.icon className="h-5 w-5 text-[#0891B2] dark:text-[#22D3EE] mb-4" />
                   <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                     {cat.title}
                   </h3>
-                  <p className="font-mono text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5">
                     {cat.formats}
                   </p>
                 </div>
@@ -507,14 +505,14 @@ export function LandingPage({
               })}
             </div>
 
-            <div className="mt-14 text-center">
+            <div className="mt-14 vv-glass-hero rounded-2xl p-8 text-center">
               <h3 className="text-xl font-semibold text-slate-900 dark:text-slate-100 mb-3">
                 Ready to organize your multimedia library?
               </h3>
               <button
                 type="button"
                 onClick={onGetStarted}
-                className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-xl shadow-sm transition-colors whitespace-nowrap"
               >
                 <span>Open VISUAL VIBES</span>
                 <ArrowRight className="h-4 w-4" />

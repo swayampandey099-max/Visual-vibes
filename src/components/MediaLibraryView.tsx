@@ -830,7 +830,7 @@ export function MediaLibraryView({
                   className="relative w-full aspect-[16/10] bg-[#F1F3F6] dark:bg-[#0B0E17] flex flex-col items-center justify-center gap-2 border-b border-[#E4E7EC] dark:border-[#1B2336]"
                 >
                   <MediaIcon type={file.mediaType} large />
-                  <span className="font-mono text-[11px] uppercase text-slate-500 dark:text-slate-400">
+                  <span className="text-xs font-medium uppercase text-slate-500 dark:text-slate-400">
                     {file.extension.replace('.', '')}
                   </span>
                 </button>
@@ -868,7 +868,7 @@ export function MediaLibraryView({
                           <p className="text-sm font-medium text-[#14171F] dark:text-[#EDF0F5] truncate">
                             {file.name}
                           </p>
-                          <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                          <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
                             {formatBytes(file.sizeBytes)} ·{' '}
                             {file.isPublicShared ? 'Shared' : 'Private'}
                           </p>
@@ -1003,10 +1003,10 @@ export function MediaLibraryView({
                       <span className="truncate max-w-[260px]">{file.name}</span>
                     </button>
                   </td>
-                  <td className="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">
+                  <td className="py-3 px-4 text-slate-500 dark:text-slate-400">
                     {file.extension.replace('.', '').toUpperCase()}
                   </td>
-                  <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                  <td className="py-3 px-4 text-right tabular-nums text-slate-600 dark:text-slate-300">
                     {formatBytes(file.sizeBytes)}
                   </td>
                   <td className="py-3 px-4 text-slate-500 dark:text-slate-400">

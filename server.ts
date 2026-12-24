@@ -1,16 +1,10 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import helmet from 'helmet';
-import { initializeApp, getApps, getApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 import { z } from 'zod';
 import { createServer as createViteServer } from 'vite';
-import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
-import { once } from 'node:events';
 import {
-  BOOTSTRAP_ADMIN_EMAIL,
   MAX_IMAGE_FILE_SIZE_BYTES,
   MAX_OTHER_FILE_SIZE_BYTES,
   MAX_VIDEO_FILE_SIZE_BYTES,
@@ -19,6 +13,7 @@ import {
   getFormatByExtension,
   sanitizeDisplayFileName,
 } from './src/shared/mediaConfig.ts';
+import { createObjectStorageKey, createStableId } from './src/shared/ids.ts';
 import {
   createRateLimiter,
   createSignedMediaToken,
@@ -33,16 +28,31 @@ import {
   ensureStorageDirs,
   loadMetaState,
   recordSecurityEvent,
-  resolveSafeChunkDir,
-  resolveSafeObjectPath,
   saveMetaState,
 } from './server/storageStore.ts';
+import {
+  requireAdmin,
+  requireAuth,
+  type AuthedRequest,
+} from './server/authMiddleware.ts';
+import {
+  canAccessMediaObject,
+  canMutateFeedPost,
+  canMutateMediaObject,
+  isShareLinkActive,
+} from './server/filePermissions.ts';
+import { objectStorage } from './server/objectStorage.ts';
+import {
+  buildMigrationStorageExport,
+  createMetadataSnapshot,
+  listMetadataSnapshots,
+  startAutomatedBackupSchedule,
+} from './server/backupService.ts';
 
 // ---------------------------------------------------------------------------
-// Config & Firebase Admin ID Token Verification (Zero IAM needed)
+// Config
 // ---------------------------------------------------------------------------
 const PORT = Number(process.env.PORT || 3000);
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || BOOTSTRAP_ADMIN_EMAIL).toLowerCase().trim();
 function resolveMbLimit(envValue: string | undefined, fallbackBytes: number): number {
   const parsed = Number(envValue);
   if (Number.isFinite(parsed) && parsed > 0) {
@@ -60,58 +70,8 @@ const MAX_UPLOAD_SIZE_BY_CATEGORY: Record<'image' | 'video' | 'audio' | 'pdf', n
 const MEDIA_SIGNING_SECRET =
   process.env.MEDIA_SIGNING_SECRET || crypto.randomBytes(32).toString('hex');
 
-const adminApp = getApps().length
-  ? getApp()
-  : initializeApp({ projectId: firebaseConfig.projectId });
-const adminAuth = getAuth(adminApp);
-
 ensureStorageDirs();
-
-interface VerifiedUser {
-  uid: string;
-  email: string;
-  emailVerified: boolean;
-  isAdmin: boolean;
-}
-
-interface AuthedRequest extends Request {
-  user?: VerifiedUser;
-}
-
-async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): Promise<void> {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Authentication required.' });
-    return;
-  }
-  const token = header.slice(7).trim();
-  if (!token) {
-    res.status(401).json({ error: 'Missing authentication token.' });
-    return;
-  }
-  try {
-    const decoded = await adminAuth.verifyIdToken(token);
-    const email = (decoded.email || '').toLowerCase().trim();
-    const emailVerified = Boolean(decoded.email_verified);
-    req.user = {
-      uid: decoded.uid,
-      email,
-      emailVerified,
-      isAdmin: emailVerified && email === ADMIN_EMAIL,
-    };
-    next();
-  } catch {
-    res.status(401).json({ error: 'Invalid or expired authentication session.' });
-  }
-}
-
-function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): void {
-  if (!req.user?.isAdmin) {
-    res.status(403).json({ error: 'Administrator access required.' });
-    return;
-  }
-  next();
-}
+startAutomatedBackupSchedule();
 
 // ---------------------------------------------------------------------------
 // Rate limiters (sliding window)
@@ -171,11 +131,7 @@ setInterval(() => {
   for (const [id, session] of activeUploads.entries()) {
     if (session.createdAt < cutoff) {
       activeUploads.delete(id);
-      try {
-        fs.rmSync(resolveSafeChunkDir(id), { recursive: true, force: true });
-      } catch {
-        // ignore cleanup error
-      }
+      objectStorage.cleanupChunks(id);
     }
   }
 }, 10 * 60_000).unref();
@@ -257,14 +213,7 @@ app.put(
       return;
     }
     try {
-      const dir = resolveSafeChunkDir(uploadId);
-      fs.mkdirSync(dir, { recursive: true });
-      const chunkPath = path.resolve(dir, `${chunkIndex}.part`);
-      if (!chunkPath.startsWith(dir + path.sep)) {
-        res.status(400).json({ error: 'Invalid chunk path.' });
-        return;
-      }
-      fs.writeFileSync(chunkPath, body);
+      objectStorage.putChunk(uploadId, chunkIndex, body);
       session.receivedChunks.add(chunkIndex);
       res.json({
         uploadId,
@@ -346,8 +295,8 @@ app.post(
       return;
     }
 
-    const uploadId = crypto.randomUUID().replace(/-/g, '');
-    const fileId = crypto.randomUUID().replace(/-/g, '');
+    const uploadId = createStableId('upl');
+    const fileId = createStableId('fil');
     const chunkSizeBytes = UPLOAD_CHUNK_SIZE_BYTES;
     const totalChunks = Math.max(1, Math.ceil(sizeBytes / chunkSizeBytes));
 
@@ -402,62 +351,29 @@ app.post(
       return;
     }
 
-    const chunkDir = resolveSafeChunkDir(uploadId);
-    const storageKey = crypto.randomBytes(18).toString('hex');
-    const finalPath = resolveSafeObjectPath(storageKey);
+    const storageKey = createObjectStorageKey();
 
     try {
-      const hash = crypto.createHash('sha256');
-      let totalWritten = 0;
-      let headerBuf = Buffer.alloc(0);
-
-      const writeStream = fs.createWriteStream(finalPath);
-      for (let i = 0; i < session.totalChunks; i += 1) {
-        const chunkPath = path.resolve(chunkDir, `${i}.part`);
-        const chunk = await fs.promises.readFile(chunkPath);
-        if (headerBuf.length < 4096) {
-          const needed = 4096 - headerBuf.length;
-          headerBuf = Buffer.concat([headerBuf, chunk.subarray(0, needed)]);
-        }
-        hash.update(chunk);
-        totalWritten += chunk.length;
-        if (!writeStream.write(chunk)) {
-          await once(writeStream, 'drain');
-        }
-      }
-      await new Promise<void>((resolve, reject) => {
-        writeStream.on('finish', () => resolve());
-        writeStream.on('error', reject);
-        writeStream.end();
-      });
+      const { sizeBytes: totalWritten, sha256, header: headerBuf } =
+        await objectStorage.assembleFromChunks(uploadId, session.totalChunks, storageKey);
 
       const categoryLimit = MAX_UPLOAD_SIZE_BY_CATEGORY[session.mediaType];
       if (totalWritten > categoryLimit) {
-        try {
-          fs.rmSync(finalPath, { force: true });
-        } catch {
-          // ignore
-        }
+        objectStorage.remove(storageKey);
         activeUploads.delete(uploadId);
-        fs.rmSync(chunkDir, { recursive: true, force: true });
+        objectStorage.cleanupChunks(uploadId);
         res.status(413).json({
           error: `Uploaded file exceeds the maximum allowed size (${formatBytes(categoryLimit)}).`,
         });
         return;
       }
 
-      const sha256 = hash.digest('hex');
-
       // Verify actual magic-byte file signature + malware scan
       const sigResult = inspectFileSignature(headerBuf, session.mediaType, session.extension);
       const state = loadMetaState();
 
       if (!sigResult.valid) {
-        try {
-          fs.rmSync(finalPath, { force: true });
-        } catch {
-          // ignore
-        }
+        objectStorage.remove(storageKey);
         if (sigResult.quarantined) {
           state.stats.quarantinedCount += 1;
           recordSecurityEvent(state, {
@@ -475,7 +391,7 @@ app.post(
         }
         saveMetaState(state);
         activeUploads.delete(uploadId);
-        fs.rmSync(chunkDir, { recursive: true, force: true });
+        objectStorage.cleanupChunks(uploadId);
         res.status(400).json({
           error: sigResult.reason || 'File failed security validation.',
           quarantined: sigResult.quarantined,
@@ -506,7 +422,7 @@ app.post(
       saveMetaState(state);
 
       activeUploads.delete(uploadId);
-      fs.rmSync(chunkDir, { recursive: true, force: true });
+      objectStorage.cleanupChunks(uploadId);
 
       res.status(201).json({
         fileId: session.fileId,
@@ -524,16 +440,8 @@ app.post(
         duplicateFileName: existingDup?.fileName || null,
       });
     } catch {
-      try {
-        fs.rmSync(finalPath, { force: true });
-      } catch {
-        // ignore
-      }
-      try {
-        fs.rmSync(chunkDir, { recursive: true, force: true });
-      } catch {
-        // ignore
-      }
+      objectStorage.remove(storageKey);
+      objectStorage.cleanupChunks(uploadId);
       activeUploads.delete(uploadId);
       res.status(500).json({ error: 'Server failed while finalizing the upload.' });
     }
@@ -548,11 +456,7 @@ app.delete('/api/media/upload/:uploadId', requireAuth, (req: AuthedRequest, res:
     return;
   }
   activeUploads.delete(uploadId);
-  try {
-    fs.rmSync(resolveSafeChunkDir(uploadId), { recursive: true, force: true });
-  } catch {
-    // ignore
-  }
+  objectStorage.cleanupChunks(uploadId);
   res.json({ cancelled: true });
 });
 
@@ -569,32 +473,19 @@ app.post('/api/media/:fileId/signed-url', requireAuth, (req: AuthedRequest, res:
     return;
   }
   const user = req.user!;
-  const isOwner = record.ownerUid === user.uid;
-  const privateShare = Object.values(state.privateShares).find(
-    (p) =>
-      p.fileId === fileId &&
-      !p.isRevoked &&
-      user.emailVerified &&
-      p.recipientEmail === user.email
-  );
-
-  if (!isOwner && !user.isAdmin && !privateShare) {
+  const decision = canAccessMediaObject(state, record, user, dl);
+  if (!decision.allowed) {
     recordSecurityEvent(state, {
       type: 'share_denied',
       summary: `Unauthorized access attempt on "${record.fileName}"`,
       actor: user.email,
     });
     saveMetaState(state);
-    res.status(403).json({ error: 'You do not have permission to access this file.' });
+    res.status(403).json({ error: decision.reason || 'Access denied.' });
     return;
   }
 
-  const allowDownload = isOwner || user.isAdmin || privateShare?.permission === 'download';
-  if (dl && !allowDownload) {
-    res.status(403).json({ error: 'Download permission is not granted for this file.' });
-    return;
-  }
-
+  const allowDownload = decision.allowDownload;
   const protectedView = !dl && (!allowDownload || Boolean(req.body?.protectedView));
   const exp = Date.now() + (protectedView ? 3 : 10) * 60 * 1000;
   const uaHash = hashUserAgent(req.headers['user-agent']);
@@ -631,15 +522,11 @@ app.delete('/api/media/:fileId', requireAuth, (req: AuthedRequest, res: Response
     res.status(200).json({ deleted: true, alreadyGone: true });
     return;
   }
-  if (record.ownerUid !== req.user?.uid && !req.user?.isAdmin) {
+  if (!canMutateMediaObject(record, req.user!)) {
     res.status(403).json({ error: 'Not authorized to delete this file.' });
     return;
   }
-  try {
-    fs.rmSync(resolveSafeObjectPath(record.storageKey), { force: true });
-  } catch {
-    // ignore
-  }
+  objectStorage.remove(record.storageKey);
   delete state.objects[fileId];
   // Revoke any linked shares
   for (const link of Object.values(state.shareLinks)) {
@@ -711,20 +598,18 @@ app.get('/api/media/stream', (req: Request, res: Response) => {
     }
   }
 
-  let filePath: string;
-  try {
-    filePath = resolveSafeObjectPath(payload.storageKey);
-  } catch {
-    res.status(400).json({ error: 'Invalid media reference.' });
-    return;
-  }
-
-  if (!fs.existsSync(filePath)) {
+  if (!objectStorage.exists(payload.storageKey)) {
     res.status(404).json({ error: 'Media binary not found.' });
     return;
   }
 
-  const stat = fs.statSync(filePath);
+  let stat;
+  try {
+    stat = objectStorage.stat(payload.storageKey);
+  } catch {
+    res.status(400).json({ error: 'Invalid media reference.' });
+    return;
+  }
   const totalSize = stat.size;
   const safeName = sanitizeDisplayFileName(payload.downloadName).replace(/"/g, '');
 
@@ -764,12 +649,12 @@ app.get('/api/media/stream', (req: Request, res: Response) => {
     res.status(206);
     res.setHeader('Content-Range', `bytes ${start}-${end}/${totalSize}`);
     res.setHeader('Content-Length', String(end - start + 1));
-    fs.createReadStream(filePath, { start, end }).pipe(res);
+    objectStorage.createReadStream(payload.storageKey, { start, end }).pipe(res);
     return;
   }
 
   res.setHeader('Content-Length', String(totalSize));
-  fs.createReadStream(filePath).pipe(res);
+  objectStorage.createReadStream(payload.storageKey).pipe(res);
 });
 
 // ---------------------------------------------------------------------------
@@ -796,7 +681,7 @@ app.post('/api/shares/links', requireAuth, (req: AuthedRequest, res: Response) =
     res.status(404).json({ error: 'File not found on storage server.' });
     return;
   }
-  if (obj.ownerUid !== req.user?.uid && !req.user?.isAdmin) {
+  if (!canMutateMediaObject(obj, req.user!)) {
     res.status(403).json({ error: 'Only the file owner can create share links.' });
     return;
   }
@@ -929,16 +814,9 @@ app.get(
     const { token } = req.params;
     const state = loadMetaState();
     const link = state.shareLinks[token];
-    if (!link) {
-      res.status(404).json({ error: 'This shared link does not exist.' });
-      return;
-    }
-    if (link.isRevoked) {
-      res.status(410).json({ error: 'This shared link has been revoked by its owner.' });
-      return;
-    }
-    if (link.expiresAt && new Date(link.expiresAt).getTime() < Date.now()) {
-      res.status(410).json({ error: 'This shared link has expired.' });
+    const check = isShareLinkActive(link);
+    if (!check.active || !link) {
+      res.status(check.status).json({ error: check.error || 'This shared link is unavailable.' });
       return;
     }
     const obj = state.objects[link.fileId];
@@ -1025,12 +903,9 @@ app.post(
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const state = loadMetaState();
     const link = state.shareLinks[token];
-    if (!link || link.isRevoked) {
-      res.status(410).json({ error: 'This shared link is no longer active.' });
-      return;
-    }
-    if (link.expiresAt && new Date(link.expiresAt).getTime() < Date.now()) {
-      res.status(410).json({ error: 'This shared link has expired.' });
+    const check = isShareLinkActive(link);
+    if (!check.active || !link) {
+      res.status(check.status).json({ error: check.error || 'This shared link is no longer active.' });
       return;
     }
     if (!link.passwordHash || !verifyPassword(password.trim(), link.passwordHash)) {
@@ -1122,7 +997,7 @@ app.post('/api/feed/publish', requireAuth, (req: AuthedRequest, res: Response) =
     res.status(404).json({ error: 'Media file not found on server.' });
     return;
   }
-  if (obj.ownerUid !== req.user?.uid && !req.user?.isAdmin) {
+  if (!canMutateMediaObject(obj, req.user!)) {
     res.status(403).json({ error: 'Only the file owner can publish to the feed.' });
     return;
   }
@@ -1146,7 +1021,7 @@ app.delete('/api/feed/:postId', requireAuth, (req: AuthedRequest, res: Response)
     res.json({ deleted: true });
     return;
   }
-  if (post.ownerUid !== req.user?.uid && !req.user?.isAdmin) {
+  if (!canMutateFeedPost(post, req.user!)) {
     res.status(403).json({ error: 'Not authorized to remove this feed post.' });
     return;
   }
@@ -1218,6 +1093,45 @@ app.get('/api/admin/metrics', requireAuth, requireAdmin, (_req: AuthedRequest, r
     rateLimitHits: state.stats.rateLimitHits,
     recentEvents: state.securityEvents.slice(0, 30),
   });
+});
+
+// ---------------------------------------------------------------------------
+// Admin Backups & Migration-Ready Exports (Strictly RBAC protected)
+// ---------------------------------------------------------------------------
+app.get('/api/admin/backups', requireAuth, requireAdmin, (_req: AuthedRequest, res: Response) => {
+  res.json({
+    driver: objectStorage.driverName,
+    snapshots: listMetadataSnapshots(),
+  });
+});
+
+app.post('/api/admin/backups', requireAuth, requireAdmin, (req: AuthedRequest, res: Response) => {
+  const snapshot = createMetadataSnapshot('manual-admin');
+  const state = loadMetaState();
+  recordSecurityEvent(state, {
+    type: 'admin_action',
+    summary: `Created metadata backup snapshot: ${snapshot.fileName}`,
+    actor: req.user?.email,
+  });
+  saveMetaState(state);
+  res.status(201).json({ snapshot });
+});
+
+app.get('/api/admin/exports/storage', requireAuth, requireAdmin, (req: AuthedRequest, res: Response) => {
+  const bundle = buildMigrationStorageExport();
+  const state = loadMetaState();
+  recordSecurityEvent(state, {
+    type: 'admin_action',
+    summary: `Exported migration-ready storage metadata (${bundle.counts.objects} objects)`,
+    actor: req.user?.email,
+  });
+  saveMetaState(state);
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="visual-vibes-storage-export-${bundle.exportedAt.slice(0, 10)}.json"`
+  );
+  res.json(bundle);
 });
 
 // Clean error handler for API routes

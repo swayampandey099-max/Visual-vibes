@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { HelpCircle, ShieldCheck } from 'lucide-react';
-import { createReport } from '../lib/firestoreService';
+import { createReport } from '../services/database';
 import { ALLOWED_FORMATS } from '../shared/mediaConfig';
 import type { UserProfile } from '../types/models';
 import { useToast } from './ToastProvider';
@@ -50,33 +50,33 @@ export function HelpSupportView({ profile }: HelpSupportViewProps) {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <section className="rounded-xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] p-6">
+        <section className="vv-glass rounded-2xl p-6">
           <div className="flex items-center gap-2 mb-3">
             <HelpCircle className="h-4 w-4 text-[#0891B2] dark:text-[#22D3EE]" />
             <h2 className="text-sm font-semibold">Allowed upload formats</h2>
           </div>
-          <div className="flex flex-wrap gap-2 text-xs font-mono text-slate-600 dark:text-slate-300">
+          <div className="flex flex-wrap gap-2 text-xs text-slate-700 dark:text-slate-300">
             {ALLOWED_FORMATS.map((fmt) => fmt.label).join(' · ')}
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-3 leading-relaxed">
-            Every uploaded file is validated against its extension, MIME type, and actual binary header signature before appearing in your library.
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-3 leading-relaxed">
+            Upload images up to 500 MB, videos up to 5 GB, and audio or PDF documents up to 100 MB.
           </p>
         </section>
 
-        <section className="rounded-xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] p-6">
+        <section className="vv-glass rounded-2xl p-6">
           <div className="flex items-center gap-2 mb-3">
             <ShieldCheck className="h-4 w-4 text-[#D96B0F] dark:text-[#F59E0B]" />
-            <h2 className="text-sm font-semibold">Private sharing safeguards</h2>
+            <h2 className="text-sm font-semibold">Privacy &amp; sharing</h2>
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-            Private files are never placed in public folders. Access URLs are cryptographically signed and expire automatically after 10 minutes. Revoking a share link or private recipient immediately blocks further downloads.
+            Your files stay private until you share them. Turn off a link or remove access anytime to stop viewing immediately.
           </p>
         </section>
       </div>
 
       <form
         onSubmit={handleSubmit}
-        className="rounded-xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] p-6 space-y-4"
+        className="vv-glass rounded-2xl p-6 space-y-4"
       >
         <h2 className="text-sm font-semibold">Contact platform administrators</h2>
         <div>

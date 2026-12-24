@@ -114,7 +114,7 @@ export function UploadManagerPanel({
             Upload Manager
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 tabular-nums">
-            Chunked uploads with binary signature scanning · {formatBytes(remainingBytes)} available
+            {formatBytes(remainingBytes)} available
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -148,8 +148,8 @@ export function UploadManagerPanel({
         onDrop={handleDrop}
         className={`rounded-2xl border-2 border-dashed p-6 sm:p-10 text-center transition-colors ${
           dragging
-            ? 'border-[#0891B2] bg-[#0891B2]/5'
-            : 'border-slate-300 dark:border-[#232D45] bg-white dark:bg-[#111624]'
+            ? 'border-[#0891B2] bg-[#0891B2]/10 backdrop-blur-lg'
+            : 'vv-glass border-slate-300/80 dark:border-slate-700/80'
         }`}
       >
         <input
@@ -167,10 +167,10 @@ export function UploadManagerPanel({
         <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
           Drop multimedia files here
         </h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 mb-5">
-          JPG, JPEG, PNG, WEBP, GIF · MP4, WEBM, MOV · MP3, WAV, AAC, OGG · PDF
-          <span className="block mt-1 font-mono text-[11px] text-slate-400 dark:text-slate-500">
-            Max size: {UPLOAD_LIMITS_SUMMARY}
+        <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 mb-5">
+          Images, videos, audio, and PDF documents
+          <span className="block mt-1 text-xs text-slate-500 dark:text-slate-400">
+            {UPLOAD_LIMITS_SUMMARY}
           </span>
         </p>
         <button
@@ -197,8 +197,8 @@ export function UploadManagerPanel({
               <h2 className="text-sm font-semibold text-[#14171F] dark:text-[#EDF0F5]">
                 Current queue ({tasks.length})
               </h2>
-              <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
-                Overall: {formatBytes(uploadedQueueBytes)} / {formatBytes(totalQueueBytes)} ({overallPct}%)
+              <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                {formatBytes(uploadedQueueBytes)} of {formatBytes(totalQueueBytes)} ({overallPct}%)
               </p>
             </div>
             {hasFinished && (
@@ -217,29 +217,29 @@ export function UploadManagerPanel({
               style={{ width: `${overallPct}%` }}
             />
           </div>
-          <div className="rounded-xl border border-[#E4E7EC] dark:border-[#232D45] bg-white dark:bg-[#111624] divide-y divide-[#E4E7EC] dark:divide-[#232D45]">
+          <div className="vv-glass rounded-2xl divide-y divide-slate-200/70 dark:divide-[#232D45]">
             {tasks.map((task) => (
               <div key={task.localId} className="p-4 flex items-center gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <p className="text-sm font-medium text-[#14171F] dark:text-[#EDF0F5] truncate">
+                    <p className="text-sm font-medium text-slate-900 dark:text-slate-50 truncate">
                       {task.fileName}
                     </p>
-                    <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                    <span className="text-xs font-medium tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
                       {task.status === 'ready'
                         ? 'Ready'
                         : task.status === 'paused'
                         ? `Paused · ${task.progress}%`
                         : task.status === 'processing'
-                        ? 'Scanning...'
+                        ? 'Finishing...'
                         : task.status === 'failed'
                         ? 'Failed'
                         : task.status === 'quarantined'
-                        ? 'Quarantined'
+                        ? 'Blocked'
                         : `${task.progress}%`}
                     </span>
                   </div>
-                  <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-[#171E30] overflow-hidden">
+                  <div className="h-1.5 w-full rounded-full bg-slate-200/70 dark:bg-[#171E30] overflow-hidden">
                     <div
                       className={`h-full transition-all duration-200 ${
                         task.status === 'ready'
@@ -254,9 +254,9 @@ export function UploadManagerPanel({
                     />
                   </div>
                   <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                    <span className="font-mono text-[11px]">
-                      {formatBytes(task.bytesUploaded)} / {formatBytes(task.sizeBytes)}
-                      {task.isDuplicate ? ' · Duplicate content hash detected' : ''}
+                    <span>
+                      {formatBytes(task.bytesUploaded)} of {formatBytes(task.sizeBytes)}
+                      {task.isDuplicate ? ' · Already in library' : ''}
                     </span>
                     {task.error && (
                       <span className="text-rose-600 dark:text-rose-400 truncate max-w-md">
@@ -328,25 +328,25 @@ export function UploadManagerPanel({
             Recent upload history
           </h2>
         </div>
-        <div className="rounded-xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] overflow-x-auto">
+        <div className="vv-glass rounded-2xl overflow-x-auto">
           {jobs.length === 0 ? (
             <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-              No upload jobs recorded yet. Uploaded files are verified for format signature and stored privately.
+              No uploads yet. Files you add will appear here.
             </div>
           ) : (
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-[#232D45] text-slate-500 dark:text-slate-400">
+                <tr className="border-b border-slate-200/70 dark:border-[#232D45] text-slate-500 dark:text-slate-400">
                   <th className="py-3 px-4 font-medium">File</th>
-                  <th className="py-3 px-4 font-medium">Type</th>
+                  <th className="py-3 px-4 font-medium">Format</th>
                   <th className="py-3 px-4 font-medium text-right">Size</th>
                   <th className="py-3 px-4 font-medium">Status</th>
-                  <th className="py-3 px-4 font-medium text-right">Timestamp</th>
+                  <th className="py-3 px-4 font-medium text-right">Date</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-[#1B2336]">
+              <tbody className="divide-y divide-slate-200/60 dark:divide-[#1B2336]">
                 {jobs.slice(0, 15).map((job) => (
-                  <tr key={job.id} className="hover:bg-slate-50 dark:hover:bg-[#171E30]/60">
+                  <tr key={job.id} className="hover:bg-white/50 dark:hover:bg-[#171E30]/50">
                     <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100 max-w-[240px] truncate">
                       {job.fileName}
                       {job.errorMessage && (
@@ -355,10 +355,10 @@ export function UploadManagerPanel({
                         </span>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-slate-500 dark:text-slate-400 font-mono">
-                      {job.mimeType}
+                    <td className="py-3 px-4 text-slate-500 dark:text-slate-400 uppercase">
+                      {job.mimeType.split('/').pop() || job.mimeType}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                    <td className="py-3 px-4 text-right tabular-nums text-slate-600 dark:text-slate-300">
                       {formatBytes(job.sizeBytes)}
                     </td>
                     <td className="py-3 px-4">

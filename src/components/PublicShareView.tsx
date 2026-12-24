@@ -163,7 +163,7 @@ export function PublicShareView({ token, onGoHome }: PublicShareViewProps) {
                   >
                     <Minus className="h-3.5 w-3.5" />
                   </button>
-                  <span className="font-mono text-xs tabular-nums w-12 text-center">
+                  <span className="text-xs font-medium tabular-nums w-12 text-center">
                     {Math.round(zoom * 100)}%
                   </span>
                   <button

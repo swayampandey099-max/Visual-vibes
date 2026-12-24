@@ -338,3 +338,43 @@ export async function requestFeedStreamUrl(
   if (!res.ok) throw new Error(data?.error || 'Unable to stream feed media.');
   return data;
 }
+
+export interface BackupSnapshotSummary {
+  fileName: string;
+  createdAt: string;
+  reason: string;
+  sizeBytes: number;
+  checksumSha256: string;
+  objectCount: number;
+}
+
+export async function fetchAdminBackups(): Promise<{
+  driver: string;
+  snapshots: BackupSnapshotSummary[];
+}> {
+  const res = await fetch('/api/admin/backups', {
+    headers: await getAuthHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.error || 'Unable to load backup snapshots.');
+  return data;
+}
+
+export async function createAdminBackupSnapshot(): Promise<BackupSnapshotSummary> {
+  const res = await fetch('/api/admin/backups', {
+    method: 'POST',
+    headers: await getAuthHeaders({ 'Content-Type': 'application/json' }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.error || 'Unable to create backup snapshot.');
+  return data.snapshot as BackupSnapshotSummary;
+}
+
+export async function fetchAdminStorageExport(): Promise<unknown> {
+  const res = await fetch('/api/admin/exports/storage', {
+    headers: await getAuthHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.error || 'Unable to export storage metadata.');
+  return data;
+}

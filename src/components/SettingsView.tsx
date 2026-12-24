@@ -1,6 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { Monitor, Moon, Shield, Sun, Trash2 } from 'lucide-react';
-import { revokeUserSession, updateUserProfile } from '../lib/firestoreService';
+import { Download, Monitor, Moon, Shield, Sun, Trash2 } from 'lucide-react';
+import {
+  buildUserDatabaseExport,
+  revokeUserSession,
+  triggerJsonDownload,
+  updateUserProfile,
+} from '../services/database';
 import { formatBytes } from '../shared/mediaConfig';
 import type {
   NotificationPrefs,
@@ -47,6 +52,7 @@ export function SettingsView({
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(Boolean(profile.twoFactorEnabled));
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const usagePct = Math.min(
     100,
@@ -81,6 +87,19 @@ export function SettingsView({
       onRefresh();
     } catch {
       notify('Could not revoke session', 'error');
+    }
+  }
+
+  async function handleExportMyData() {
+    setExporting(true);
+    try {
+      const bundle = await buildUserDatabaseExport(profile);
+      triggerJsonDownload(bundle, `visual-vibes-my-data-${bundle.exportedAt.slice(0, 10)}.json`);
+      notify('Data export downloaded', 'success', `${bundle.counts.mediaFiles} files included`);
+    } catch {
+      notify('Could not export your data', 'error');
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -285,6 +304,25 @@ export function SettingsView({
         )}
       </section>
 
+      {/* Portable Data Export */}
+      <section className="vv-glass rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-sm font-semibold">Export my data</h2>
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md">
+            Download a portable backup of your profile, folders, file details, and sharing history.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={exporting}
+          onClick={() => void handleExportMyData()}
+          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium border border-slate-300 dark:border-white/15 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 transition-colors whitespace-nowrap self-start sm:self-auto disabled:opacity-60"
+        >
+          <Download className="h-3.5 w-3.5" />
+          <span>{exporting ? 'Preparing...' : 'Download JSON'}</span>
+        </button>
+      </section>
+
       {/* Danger Zone */}
       <section className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-[#111624] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -292,7 +330,7 @@ export function SettingsView({
             Delete account
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md">
-            Permanently deletes your profile record, uploaded binary media files, and active sharing links, then signs you out.
+            Permanently deletes your profile, uploaded files, and shared links, then signs you out.
           </p>
         </div>
         <button

@@ -22,14 +22,13 @@ import {
   UploadCloud,
   X,
 } from 'lucide-react';
-import { deleteDoc, doc } from 'firebase/firestore';
 import {
   deleteServerMediaBinary,
   requestSignedMediaUrl,
   uploadFileChunked,
   UploadPausedError,
 } from './lib/apiClient';
-import { auth, db } from './lib/firebase';
+import { auth } from './lib/firebase';
 import {
   adjustUserStorageUsed,
   createAuditLog,
@@ -37,6 +36,7 @@ import {
   createNotification,
   deleteFolderDoc,
   deleteMediaFileDoc,
+  deleteUserAccountDocs,
   ensureUserProfile,
   getPlatformSettings,
   listFolders,
@@ -55,7 +55,7 @@ import {
   saveUploadedMediaFile,
   subscribeConversations,
   updateMediaFile,
-} from './lib/firestoreService';
+} from './services/database';
 import {
   BOOTSTRAP_ADMIN_EMAIL,
   DEFAULT_MAX_FILE_SIZE_BYTES,
@@ -398,10 +398,10 @@ function WorkspaceApp() {
         await createNotification({
           ownerId: authUser.uid,
           type: 'upload',
-          title: 'Upload verified and ready',
+          title: 'Upload ready',
           message: result.isDuplicate
-            ? `${result.fileName} uploaded (duplicate content hash matched ${result.duplicateFileName}).`
-            : `${result.fileName} (${formatBytes(result.sizeBytes)}) passed signature scanning.`,
+            ? `${result.fileName} uploaded (a matching file already exists: ${result.duplicateFileName}).`
+            : `${result.fileName} (${formatBytes(result.sizeBytes)}) is ready in your library.`,
           relatedFileId: result.fileId,
         });
         await createAuditLog({
@@ -472,7 +472,7 @@ function WorkspaceApp() {
           status: isQuarantined ? 'quarantined' : 'failed',
           errorMessage: msg,
         }).catch(() => undefined);
-        notify(isQuarantined ? 'File quarantined' : 'Upload failed', 'error', msg);
+        notify(isQuarantined ? 'File blocked' : 'Upload failed', 'error', msg);
         void refreshWorkspace();
       }
     },
@@ -638,8 +638,7 @@ function WorkspaceApp() {
       await deleteServerMediaBinary(f.id).catch(() => undefined);
       await deleteMediaFileDoc(f.id).catch(() => undefined);
     }
-    await deleteDoc(doc(db, 'publicProfiles', authUser.uid)).catch(() => undefined);
-    await deleteDoc(doc(db, 'users', authUser.uid)).catch(() => undefined);
+    await deleteUserAccountDocs(authUser.uid);
     await signOut(auth);
   }
 
@@ -674,10 +673,10 @@ function WorkspaceApp() {
   const activeNavLabel = navItems.find((n) => n.id === activeView)?.label || 'Overview';
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B0E17] text-slate-900 dark:text-slate-100 flex">
+    <div className="min-h-screen text-slate-900 dark:text-slate-100 flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 border-r border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] sticky top-0 h-screen">
-        <div className="h-16 px-5 border-b border-slate-200 dark:border-[#232D45] flex items-center">
+      <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 vv-glass-strong border-r border-slate-200/70 dark:border-white/10 sticky top-0 h-screen">
+        <div className="h-16 px-5 border-b border-slate-200/70 dark:border-white/10 flex items-center">
           <button type="button" onClick={() => setActiveView('overview')}>
             <BrandLogo size="sm" />
           </button>
@@ -699,7 +698,7 @@ function WorkspaceApp() {
                 <item.icon className="h-4 w-4 shrink-0" />
                 <span className="flex-1 text-left">{item.label}</span>
                 {item.badge && item.badge > 0 ? (
-                  <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#D96B0F] text-white tabular-nums">
+                  <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-[#D96B0F] text-white tabular-nums">
                     {item.badge > 99 ? '99+' : item.badge}
                   </span>
                 ) : null}
@@ -707,13 +706,13 @@ function WorkspaceApp() {
             );
           })}
         </nav>
-        <div className="p-4 border-t border-slate-200 dark:border-[#232D45] space-y-2.5">
-          <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+        <div className="p-4 border-t border-slate-200/70 dark:border-white/10 space-y-2.5">
+          <div className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
             <div className="flex justify-between mb-1">
               <span>Storage</span>
-              <span>{formatBytes(usedBytes)}</span>
+              <span className="font-medium">{formatBytes(usedBytes)}</span>
             </div>
-            <div className="h-1.5 rounded-full bg-slate-100 dark:bg-[#171E30] overflow-hidden">
+            <div className="h-1.5 rounded-full bg-slate-200/80 dark:bg-[#171E30] overflow-hidden">
               <div
                 className="h-full bg-[#0891B2] dark:bg-[#22D3EE]"
                 style={{
@@ -721,7 +720,9 @@ function WorkspaceApp() {
                 }}
               />
             </div>
-            <p className="mt-1 text-[11px]">{formatBytes(profile.storageQuotaBytes)} quota</p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {formatBytes(profile.storageQuotaBytes)} total
+            </p>
           </div>
           <button
             type="button"
@@ -741,8 +742,8 @@ function WorkspaceApp() {
             className="fixed inset-0 bg-slate-950/60"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative w-64 max-w-[80vw] bg-white dark:bg-[#111624] border-r border-slate-200 dark:border-[#232D45] flex flex-col h-full">
-            <div className="h-16 px-5 border-b border-slate-200 dark:border-[#232D45] flex items-center justify-between">
+          <aside className="relative w-64 max-w-[80vw] vv-glass-strong border-r border-slate-200/70 dark:border-white/10 flex flex-col h-full">
+            <div className="h-16 px-5 border-b border-slate-200/70 dark:border-white/10 flex items-center justify-between">
               <BrandLogo size="sm" />
               <button
                 type="button"
@@ -764,14 +765,14 @@ function WorkspaceApp() {
                   }}
                   className={`w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-lg ${
                     activeView === item.id
-                      ? 'bg-[#0891B2]/10 text-[#0891B2] dark:text-[#22D3EE]'
-                      : 'text-slate-600 dark:text-slate-300'
+                      ? 'bg-[#0891B2]/12 text-[#0891B2] dark:text-[#22D3EE]'
+                      : 'text-slate-700 dark:text-slate-300'
                   }`}
                 >
                   <item.icon className="h-4 w-4 shrink-0" />
                   <span className="flex-1 text-left">{item.label}</span>
                   {item.badge && item.badge > 0 ? (
-                    <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#D96B0F] text-white tabular-nums">
+                    <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-[#D96B0F] text-white tabular-nums">
                       {item.badge > 99 ? '99+' : item.badge}
                     </span>
                   ) : null}
@@ -794,13 +795,13 @@ function WorkspaceApp() {
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 h-16 px-4 sm:px-6 lg:px-8 border-b border-slate-200 dark:border-[#232D45] bg-white/90 dark:bg-[#111624]/90 backdrop-blur-md flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-16 px-4 sm:px-6 lg:px-8 border-b border-slate-200/70 dark:border-white/10 vv-glass-strong flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open menu"
-              className="lg:hidden p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#171E30]"
+              className="lg:hidden p-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-[#171E30]"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -814,13 +815,11 @@ function WorkspaceApp() {
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Open command palette"
-              className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#E4E7EC] dark:border-[#232D45] bg-[#F6F7F9] dark:bg-[#0B0E17] text-xs text-slate-500 dark:text-slate-400 hover:text-[#14171F] dark:hover:text-white transition-colors"
+              className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white/75 dark:bg-white/5 text-xs text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-white/10 transition-colors"
             >
               <Search className="h-3.5 w-3.5" />
               <span>Search...</span>
-              <kbd className="font-mono text-[10px] px-1 py-0.5 rounded bg-white dark:bg-[#171E30] border border-[#E4E7EC] dark:border-[#232D45]">
-                Ctrl K
-              </kbd>
+              <span className="text-xs text-slate-400">Ctrl K</span>
             </button>
             <button
               type="button"
@@ -852,7 +851,7 @@ function WorkspaceApp() {
                 )}
               </button>
               {notifOpen && (
-                <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-16 sm:top-auto sm:mt-2 sm:w-80 rounded-xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] shadow-xl p-3 z-50">
+                <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-16 sm:top-auto sm:mt-2 sm:w-80 rounded-2xl vv-glass-strong border border-slate-200/80 dark:border-white/10 shadow-xl p-3 z-50">
                   <div className="flex items-center justify-between px-2 pb-2 border-b border-slate-100 dark:border-[#1B2336]">
                     <span className="text-xs font-semibold">Notifications</span>
                     <button
@@ -1148,7 +1147,7 @@ function WorkspaceApp() {
       {!(activeView === 'messages' && mobileChatOpen) && (
         <nav
           aria-label="Mobile navigation"
-          className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[#E4E7EC] dark:border-[#232D45] bg-white/95 dark:bg-[#111624]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200/70 dark:border-white/10 vv-glass-strong pb-[env(safe-area-inset-bottom)]"
         >
           <div className="grid grid-cols-5 h-16">
             {mobileTabs.map((tab) => {
@@ -1158,16 +1157,16 @@ function WorkspaceApp() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveView(tab.id)}
-                  className={`relative flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors ${
+                  className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
                     active
                       ? 'text-[#0891B2] dark:text-[#22D3EE]'
-                      : 'text-slate-500 dark:text-slate-400'
+                      : 'text-slate-600 dark:text-slate-400'
                   }`}
                 >
                   <span className="relative">
                     <tab.icon className="h-5 w-5" />
                     {tab.badge && tab.badge > 0 ? (
-                      <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#D96B0F] text-white font-mono text-[9px] font-semibold flex items-center justify-center tabular-nums">
+                      <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#D96B0F] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
                         {tab.badge > 9 ? '9+' : tab.badge}
                       </span>
                     ) : null}
@@ -1265,7 +1264,7 @@ function WorkspaceApp() {
       <ConfirmDialog
         open={Boolean(permanentDeleteTarget)}
         title="Permanently delete selected files?"
-        description="This deletes the private binary files and revokes any linked share URLs. You cannot undo this action."
+        description="This permanently removes the selected files and disables any shared links. You cannot undo this action."
         confirmLabel="Delete Permanently"
         destructive
         busy={deletingPermanent}

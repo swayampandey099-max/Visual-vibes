@@ -15,7 +15,7 @@ import {
   markConversationRead,
   sendDirectMessage,
   subscribeConversationMessages,
-} from '../lib/firestoreService';
+} from '../services/database';
 import type {
   DirectConversationItem,
   DirectMessageItem,
@@ -277,7 +277,7 @@ export function MessagesView({
 
   return (
     <div
-      className={`rounded-2xl border border-[#E4E7EC] dark:border-[#232D45] bg-white dark:bg-[#111624] overflow-hidden flex ${
+      className={`vv-glass rounded-2xl overflow-hidden flex ${
         selectedRecipient
           ? 'h-[calc(100dvh-5.5rem)] lg:h-[calc(100vh-8rem)]'
           : 'h-[calc(100dvh-9.5rem)] lg:h-[calc(100vh-8rem)]'
@@ -342,7 +342,7 @@ export function MessagesView({
               <MessageCircle className="h-3.5 w-3.5" />
               <span>Chats</span>
               {totalUnread > 0 && (
-                <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#D96B0F] text-white tabular-nums">
+                <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-[#D96B0F] text-white tabular-nums">
                   {totalUnread}
                 </span>
               )}
@@ -411,7 +411,7 @@ export function MessagesView({
                         >
                           {other.displayName}
                         </p>
-                        <span className="font-mono text-[10px] text-slate-400 tabular-nums shrink-0">
+                        <span className="text-xs text-slate-400 tabular-nums shrink-0">
                           {formatMessageTime(conv.lastMessageAt?.toMillis())}
                         </span>
                       </div>
@@ -427,7 +427,7 @@ export function MessagesView({
                           {conv.lastMessageText}
                         </p>
                         {unread > 0 && (
-                          <span className="h-5 min-w-5 px-1.5 rounded-full bg-[#D96B0F] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums shrink-0">
+                          <span className="h-5 min-w-5 px-1.5 rounded-full bg-[#D96B0F] text-white text-[11px] font-semibold flex items-center justify-center tabular-nums shrink-0">
                             {unread}
                           </span>
                         )}
@@ -475,7 +475,7 @@ export function MessagesView({
                     <p className="text-sm font-medium text-[#14171F] dark:text-[#EDF0F5] truncate">
                       {person.displayName}
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 font-mono truncate">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                       @{person.handle || 'creator'}
                     </p>
                   </div>
@@ -528,7 +528,7 @@ export function MessagesView({
                 <p className="text-sm font-semibold text-[#14171F] dark:text-[#EDF0F5] truncate">
                   {selectedRecipient.displayName}
                 </p>
-                <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                   @{selectedRecipient.handle || 'creator'}
                 </p>
               </div>
@@ -583,8 +583,8 @@ export function MessagesView({
                       >
                         <p className="whitespace-pre-wrap">{msg.body}</p>
                         <p
-                          className={`font-mono text-[10px] mt-1 tabular-nums ${
-                            mine ? 'text-white/75 text-right' : 'text-slate-400'
+                          className={`text-[11px] mt-1 tabular-nums ${
+                            mine ? 'text-white/80 text-right' : 'text-slate-400'
                           }`}
                         >
                           {formatMessageTime(msg.createdAt?.toMillis()) || 'Sending...'}

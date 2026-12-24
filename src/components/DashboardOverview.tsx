@@ -83,14 +83,14 @@ export function DashboardOverview({
 
   return (
     <div className="space-y-8">
-      {/* Greeting row */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      {/* Greeting highlight panel */}
+      <div className="vv-glass-hero rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
             Welcome back, {profile.displayName.split(' ')[0]}
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Overview of your files, storage usage, and sharing activity.
+          <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
+            Your files, storage, and shared media at a glance.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -98,18 +98,18 @@ export function DashboardOverview({
             <button
               type="button"
               onClick={onOpenCommandPalette}
-              className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-medium border border-[#E4E7EC] dark:border-[#232D45] bg-white dark:bg-[#111624] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#171E30] rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-medium rounded-xl bg-white/80 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-white/10 transition-colors whitespace-nowrap"
             >
-              <Search className="h-3.5 w-3.5 text-slate-400" />
+              <Search className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
               <span>Quick search</span>
-              <kbd className="hidden sm:inline font-mono text-[10px] text-slate-400 ml-1">Ctrl K</kbd>
+              <span className="hidden sm:inline text-xs text-slate-400 ml-0.5">Ctrl K</span>
             </button>
           )}
           {onOpenFeed && (
             <button
               type="button"
               onClick={onOpenFeed}
-              className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-medium border border-[#E4E7EC] dark:border-[#232D45] bg-white dark:bg-[#111624] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#171E30] rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-medium rounded-xl bg-white/80 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-white/10 transition-colors whitespace-nowrap"
             >
               <Compass className="h-3.5 w-3.5 text-[#0891B2] dark:text-[#22D3EE]" />
               <span>Visual Feed</span>
@@ -118,7 +118,7 @@ export function DashboardOverview({
           <button
             type="button"
             onClick={onQuickUpload}
-            className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-xl shadow-sm transition-colors whitespace-nowrap"
           >
             <Upload className="h-3.5 w-3.5" />
             <span>Upload Media</span>
@@ -140,19 +140,19 @@ export function DashboardOverview({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
           { label: 'Total files', value: String(activeFiles.length), sub: `${privateFiles.length} private · ${publiclyShared.length} shared` },
-          { label: 'Total folders', value: String(activeFolders.length), sub: 'Active directories' },
-          { label: 'Active share links', value: String(activeLinks.length), sub: `${outgoingShares.filter((s) => !s.isRevoked).length} private grants` },
-          { label: 'Storage used', value: formatBytes(usedBytes), sub: `${formatBytes(remainingBytes)} left · ${usagePct}%` },
+          { label: 'Folders', value: String(activeFolders.length), sub: 'Organized collections' },
+          { label: 'Shared links', value: String(activeLinks.length), sub: `${outgoingShares.filter((s) => !s.isRevoked).length} shared privately` },
+          { label: 'Storage used', value: formatBytes(usedBytes), sub: `${formatBytes(remainingBytes)} available` },
         ].map((kpi) => (
           <div
             key={kpi.label}
-            className="rounded-xl border border-[#E4E7EC] dark:border-[#232D45] bg-white dark:bg-[#111624] p-5"
+            className="vv-glass rounded-2xl p-5"
           >
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{kpi.label}</p>
-            <p className="font-display text-2xl font-semibold tracking-tight text-[#14171F] dark:text-[#EDF0F5] mt-2 tabular-nums">
+            <p className="text-xs font-medium text-slate-600 dark:text-slate-400">{kpi.label}</p>
+            <p className="font-display text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 mt-2 tabular-nums">
               {kpi.value}
             </p>
-            <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+            <p className="text-xs font-normal text-slate-500 dark:text-slate-400 mt-1.5 tabular-nums">
               {kpi.sub}
             </p>
           </div>
@@ -161,17 +161,17 @@ export function DashboardOverview({
 
       {/* Storage Breakdown + Recent Uploads */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-5 rounded-xl border border-[#E4E7EC] dark:border-[#232D45] bg-white dark:bg-[#111624] p-6">
+        <div className="lg:col-span-5 vv-glass rounded-2xl p-6">
           <div className="flex items-start justify-between gap-2 mb-1">
-            <h2 className="text-sm font-semibold text-[#14171F] dark:text-[#EDF0F5]">
-              Storage consumption
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+              Storage overview
             </h2>
-            <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+            <span className="text-xs font-medium text-slate-600 dark:text-slate-300 tabular-nums">
               {usagePct}% used
             </span>
           </div>
-          <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 mb-4 tabular-nums">
-            {formatBytes(usedBytes)} of {formatBytes(quotaBytes)} · {formatBytes(remainingBytes)} remaining
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 tabular-nums">
+            {formatBytes(usedBytes)} of {formatBytes(quotaBytes)} · {formatBytes(remainingBytes)} available
           </p>
           <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-[#171E30] overflow-hidden mb-5">
             <div
@@ -229,7 +229,7 @@ export function DashboardOverview({
                   />
                   {c.name}
                 </span>
-                <span className="font-mono text-slate-500 dark:text-slate-400">
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
                   {formatBytes(c.bytes)}
                 </span>
               </div>
@@ -237,7 +237,7 @@ export function DashboardOverview({
           </div>
         </div>
 
-        <div className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] p-6">
+        <div className="lg:col-span-7 vv-glass rounded-2xl p-6">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Recent uploads
@@ -298,7 +298,7 @@ export function DashboardOverview({
 
       {/* Recently Accessed + Recent Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] p-6">
+        <div className="vv-glass rounded-2xl p-6">
           <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-4">
             Recently accessed
           </h2>
@@ -307,7 +307,7 @@ export function DashboardOverview({
               Files you open will appear here for quick access.
             </p>
           ) : (
-            <div className="divide-y divide-slate-100 dark:divide-[#1B2336]">
+            <div className="divide-y divide-slate-200/70 dark:divide-[#1B2336]">
               {recentlyAccessed.map((file) => (
                 <button
                   key={file.id}
@@ -316,7 +316,7 @@ export function DashboardOverview({
                   className="w-full py-2.5 flex items-center justify-between gap-3 text-left hover:text-[#0891B2] dark:hover:text-[#22D3EE]"
                 >
                   <span className="text-sm truncate">{file.name}</span>
-                  <span className="text-xs text-slate-400 tabular-nums shrink-0">
+                  <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
                     {formatBytes(file.sizeBytes)}
                   </span>
                 </button>
@@ -325,13 +325,13 @@ export function DashboardOverview({
           )}
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] p-6">
+        <div className="vv-glass rounded-2xl p-6">
           <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-4">
             Recent activity
           </h2>
           {auditLogs.length === 0 ? (
             <p className="text-xs text-slate-500 dark:text-slate-400 py-4">
-              Account, upload, and sharing events are recorded here.
+              Your uploads and sharing updates will appear here.
             </p>
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-[#1B2336]">

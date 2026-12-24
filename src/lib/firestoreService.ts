@@ -22,6 +22,7 @@ import {
   DEFAULT_USER_QUOTA_BYTES,
   type MediaCategory,
 } from '../shared/mediaConfig';
+import { createStableId, isValidStableId } from '../shared/ids';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import type {
   AuditLogItem,
@@ -49,11 +50,7 @@ import type {
 } from '../types/models';
 
 export function makeSafeId(prefix = 'id'): string {
-  const random =
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID().replace(/-/g, '')
-      : `${Date.now()}${Math.random().toString(36).slice(2, 10)}`;
-  return `${prefix}_${random}`.slice(0, 64);
+  return createStableId(prefix);
 }
 
 export function detectBrowserInfo(): { deviceLabel: string; browser: string; os: string } {
@@ -353,6 +350,12 @@ export async function saveUploadedMediaFile(input: {
   storageKey: string;
   folderId?: string;
 }): Promise<void> {
+  if (!isValidStableId(input.fileId) || !isValidStableId(input.storageKey)) {
+    throw new Error('Media records require stable file and object storage identifiers.');
+  }
+  if (input.storageKey.startsWith('data:') || input.storageKey.startsWith('blob:')) {
+    throw new Error('Binary media must be stored in object storage, not inside database documents.');
+  }
   try {
     await setDoc(doc(db, 'mediaFiles', input.fileId), {
       ownerId: input.ownerId,
@@ -1181,4 +1184,12 @@ export async function deleteDirectMessage(conversationId: string, messageId: str
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `conversations/${conversationId}/messages/${messageId}`);
   }
+}
+
+export async function deleteUserAccountDocs(uid: string): Promise<void> {
+  if (!isValidStableId(uid)) {
+    throw new Error('Invalid user identifier.');
+  }
+  await deleteDoc(doc(db, 'publicProfiles', uid)).catch(() => undefined);
+  await deleteDoc(doc(db, 'users', uid)).catch(() => undefined);
 }
