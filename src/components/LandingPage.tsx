@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { motion, useScroll, useTransform } from 'framer-motion';
+import { AnimatePresence, motion, useScroll, useTransform } from 'framer-motion';
 import {
   ArrowRight,
   ChevronDown,
@@ -16,6 +16,12 @@ import {
   Upload,
 } from 'lucide-react';
 import { BrandLogo, OFFICIAL_LOGO_PATH } from './BrandLogo';
+
+const FLIP_WORDS = [
+  { text: 'Organize', colorClass: 'text-[#0891B2] dark:text-[#22D3EE]' },
+  { text: 'Preview', colorClass: 'text-[#D96B0F] dark:text-[#F59E0B]' },
+  { text: 'Share', colorClass: 'text-emerald-600 dark:text-emerald-400' },
+] as const;
 
 const SHOWCASE_ITEMS = [
   {
@@ -83,6 +89,7 @@ export function LandingPage({
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [showFloatingBrand, setShowFloatingBrand] = useState(false);
+  const [flipIndex, setFlipIndex] = useState(0);
 
   const { scrollY } = useScroll();
   const heroBrandY = useTransform(scrollY, [0, 320], [0, -140]);
@@ -96,6 +103,13 @@ export function LandingPage({
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setFlipIndex((prev) => (prev + 1) % FLIP_WORDS.length);
+    }, 2200);
+    return () => window.clearInterval(timer);
   }, []);
 
   return (
@@ -154,10 +168,30 @@ export function LandingPage({
               Secure multimedia workspace
             </p>
             <h1
-              className="font-display font-bold tracking-tight text-slate-900 dark:text-slate-50 leading-[1.08] max-w-3xl mb-5"
+              className="font-display font-bold tracking-tight text-slate-900 dark:text-slate-50 leading-[1.12] max-w-3xl mb-5"
               style={{ fontSize: 'clamp(2.1rem, 4.2vw, 3.6rem)' }}
             >
-              Organize, preview, and share your media with total control.
+              <span
+                className="relative inline-grid align-baseline text-center [perspective:700px] mr-[0.22em]"
+              >
+                {/* Invisible width anchor keeps surrounding headline perfectly steady */}
+                <span aria-hidden="true" className="col-start-1 row-start-1 invisible italic pr-[0.1em] select-none">
+                  Organize
+                </span>
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.span
+                    key={FLIP_WORDS[flipIndex].text}
+                    initial={{ rotateX: -75, opacity: 0, y: '0.22em' }}
+                    animate={{ rotateX: 0, opacity: 1, y: 0 }}
+                    exit={{ rotateX: 75, opacity: 0, y: '-0.22em' }}
+                    transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                    className={`col-start-1 row-start-1 italic font-bold pr-[0.1em] origin-center will-change-transform ${FLIP_WORDS[flipIndex].colorClass}`}
+                  >
+                    {FLIP_WORDS[flipIndex].text}
+                  </motion.span>
+                </AnimatePresence>
+              </span>
+              your media with total control.
             </h1>
             <p className="text-base lg:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl mb-9">
               Structured folders, smooth in-browser playback for images, video, audio, and PDFs, direct messaging, and permission-verified sharing in one private place.
