@@ -6,11 +6,8 @@ import helmet from 'helmet';
 import { z } from 'zod';
 import { createServer as createViteServer } from 'vite';
 import {
-  MAX_IMAGE_FILE_SIZE_BYTES,
-  MAX_OTHER_FILE_SIZE_BYTES,
-  MAX_VIDEO_FILE_SIZE_BYTES,
+  isAdminEmail,
   UPLOAD_CHUNK_SIZE_BYTES,
-  formatBytes,
   getFormatByExtension,
   isMimeCompatibleWithCategory,
   sanitizeDisplayFileName,
@@ -56,20 +53,6 @@ import {
 // Config
 // ---------------------------------------------------------------------------
 const PORT = Number(process.env.PORT || 3000);
-function resolveMbLimit(envValue: string | undefined, fallbackBytes: number): number {
-  const parsed = Number(envValue);
-  if (Number.isFinite(parsed) && parsed > 0) {
-    return Math.round(parsed * 1024 * 1024);
-  }
-  return fallbackBytes;
-}
-
-const MAX_UPLOAD_SIZE_BY_CATEGORY: Record<'image' | 'video' | 'audio' | 'pdf', number> = {
-  image: resolveMbLimit(process.env.MAX_IMAGE_UPLOAD_SIZE_MB, MAX_IMAGE_FILE_SIZE_BYTES),
-  video: resolveMbLimit(process.env.MAX_VIDEO_UPLOAD_SIZE_MB, MAX_VIDEO_FILE_SIZE_BYTES),
-  audio: resolveMbLimit(process.env.MAX_OTHER_UPLOAD_SIZE_MB, MAX_OTHER_FILE_SIZE_BYTES),
-  pdf: resolveMbLimit(process.env.MAX_OTHER_UPLOAD_SIZE_MB, MAX_OTHER_FILE_SIZE_BYTES),
-};
 function resolveSigningSecret(): string {
   if (process.env.MEDIA_SIGNING_SECRET) {
     return process.env.MEDIA_SIGNING_SECRET;
@@ -212,6 +195,7 @@ app.use('/api', (req: AuthedRequest, res: Response, next: NextFunction) => {
 app.put(
   '/api/media/upload/chunk/:uploadId/:index',
   requireAuth,
+  requireAdmin,
   applyRateLimit(uploadLimiter, 'upload_chunk'),
   express.raw({ type: () => true, limit: '6mb' }),
   (req: AuthedRequest, res: Response) => {
@@ -277,6 +261,7 @@ const initUploadSchema = z.object({
 app.post(
   '/api/media/upload/init',
   requireAuth,
+  requireAdmin,
   applyRateLimit(uploadLimiter, 'upload_init'),
   (req: AuthedRequest, res: Response) => {
     const parsed = initUploadSchema.safeParse(req.body);
@@ -310,21 +295,7 @@ app.post(
       });
       return;
     }
-    const categoryLimit = MAX_UPLOAD_SIZE_BY_CATEGORY[format.category];
-    if (sizeBytes > categoryLimit) {
-      const label =
-        format.category === 'image'
-          ? 'Image'
-          : format.category === 'video'
-          ? 'Video'
-          : format.category === 'audio'
-          ? 'Audio'
-          : 'Document';
-      res.status(413).json({
-        error: `${label} files cannot exceed ${formatBytes(categoryLimit)}.`,
-      });
-      return;
-    }
+    // No upload size cap for admin gallery uploads; chunks stream to disk incrementally.
 
     const uploadId = createStableId('upl');
     const fileId = createStableId('fil');
@@ -363,6 +334,7 @@ app.post(
 app.post(
   '/api/media/upload/complete/:uploadId',
   requireAuth,
+  requireAdmin,
   applyRateLimit(uploadLimiter, 'upload_complete'),
   async (req: AuthedRequest, res: Response) => {
     const { uploadId } = req.params;
@@ -387,17 +359,6 @@ app.post(
     try {
       const { sizeBytes: totalWritten, sha256, header: headerBuf } =
         await objectStorage.assembleFromChunks(uploadId, session.totalChunks, storageKey);
-
-      const categoryLimit = MAX_UPLOAD_SIZE_BY_CATEGORY[session.mediaType];
-      if (totalWritten > categoryLimit) {
-        objectStorage.remove(storageKey);
-        activeUploads.delete(uploadId);
-        objectStorage.cleanupChunks(uploadId);
-        res.status(413).json({
-          error: `Uploaded file exceeds the maximum allowed size (${formatBytes(categoryLimit)}).`,
-        });
-        return;
-      }
 
       // Verify actual magic-byte file signature + malware scan
       const sigResult = inspectFileSignature(headerBuf, session.mediaType, session.extension);
@@ -481,7 +442,7 @@ app.post(
   }
 );
 
-app.delete('/api/media/upload/:uploadId', requireAuth, (req: AuthedRequest, res: Response) => {
+app.delete('/api/media/upload/:uploadId', requireAuth, requireAdmin, (req: AuthedRequest, res: Response) => {
   const { uploadId } = req.params;
   const session = activeUploads.get(uploadId);
   if (session && session.ownerUid !== req.user?.uid) {
@@ -547,7 +508,7 @@ app.post('/api/media/:fileId/signed-url', requireAuth, (req: AuthedRequest, res:
   });
 });
 
-app.delete('/api/media/:fileId', requireAuth, (req: AuthedRequest, res: Response) => {
+app.delete('/api/media/:fileId', requireAuth, requireAdmin, (req: AuthedRequest, res: Response) => {
   const { fileId } = req.params;
   const state = loadMetaState();
   const record = state.objects[fileId];
@@ -702,7 +663,7 @@ const createShareSchema = z.object({
   expiresAt: z.string().max(64).optional(),
 });
 
-app.post('/api/shares/links', requireAuth, (req: AuthedRequest, res: Response) => {
+app.post('/api/shares/links', requireAuth, requireAdmin, (req: AuthedRequest, res: Response) => {
   const parsed = createShareSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid share link parameters.' });
@@ -746,7 +707,7 @@ app.post('/api/shares/links', requireAuth, (req: AuthedRequest, res: Response) =
   });
 });
 
-app.post('/api/shares/links/:token/revoke', requireAuth, (req: AuthedRequest, res: Response) => {
+app.post('/api/shares/links/:token/revoke', requireAuth, requireAdmin, (req: AuthedRequest, res: Response) => {
   const { token } = req.params;
   const state = loadMetaState();
   const link = state.shareLinks[token];
@@ -763,7 +724,7 @@ app.post('/api/shares/links/:token/revoke', requireAuth, (req: AuthedRequest, re
   res.json({ revoked: true });
 });
 
-app.post('/api/shares/links/:token/update', requireAuth, (req: AuthedRequest, res: Response) => {
+app.post('/api/shares/links/:token/update', requireAuth, requireAdmin, (req: AuthedRequest, res: Response) => {
   const { token } = req.params;
   const state = loadMetaState();
   const link = state.shareLinks[token];
@@ -792,7 +753,7 @@ const privateShareSchema = z.object({
   permission: z.enum(['view', 'download']),
 });
 
-app.post('/api/shares/private', requireAuth, (req: AuthedRequest, res: Response) => {
+app.post('/api/shares/private', requireAuth, requireAdmin, (req: AuthedRequest, res: Response) => {
   const parsed = privateShareSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid recipient email or permission.' });
@@ -823,7 +784,7 @@ app.post('/api/shares/private', requireAuth, (req: AuthedRequest, res: Response)
   res.status(201).json({ ok: true, permId });
 });
 
-app.post('/api/shares/private/:permId/revoke', requireAuth, (req: AuthedRequest, res: Response) => {
+app.post('/api/shares/private/:permId/revoke', requireAuth, requireAdmin, (req: AuthedRequest, res: Response) => {
   const { permId } = req.params;
   const state = loadMetaState();
   const perm = state.privateShares[permId];
@@ -1018,7 +979,7 @@ const publishFeedSchema = z.object({
   fileId: z.string().min(4).max(128).regex(/^[a-zA-Z0-9_-]+$/),
 });
 
-app.post('/api/feed/publish', requireAuth, (req: AuthedRequest, res: Response) => {
+app.post('/api/feed/publish', requireAuth, requireAdmin, (req: AuthedRequest, res: Response) => {
   const parsed = publishFeedSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid feed publish request.' });
@@ -1032,7 +993,7 @@ app.post('/api/feed/publish', requireAuth, (req: AuthedRequest, res: Response) =
     return;
   }
   if (!canMutateMediaObject(obj, req.user!)) {
-    res.status(403).json({ error: 'Only the file owner can publish to the feed.' });
+    res.status(403).json({ error: 'Only administrators can publish to the gallery.' });
     return;
   }
 
@@ -1040,14 +1001,14 @@ app.post('/api/feed/publish', requireAuth, (req: AuthedRequest, res: Response) =
     postId,
     fileId,
     ownerUid: obj.ownerUid,
-    allowDownload: false, // Always view-only protected on feed
+    allowDownload: false, // Always view-only protected in the gallery
     createdAt: new Date().toISOString(),
   };
   saveMetaState(state);
   res.status(201).json({ ok: true, postId, allowDownload: false });
 });
 
-app.delete('/api/feed/:postId', requireAuth, (req: AuthedRequest, res: Response) => {
+app.delete('/api/feed/:postId', requireAuth, requireAdmin, (req: AuthedRequest, res: Response) => {
   const { postId } = req.params;
   const state = loadMetaState();
   const post = state.feedPosts[postId];
@@ -1056,7 +1017,7 @@ app.delete('/api/feed/:postId', requireAuth, (req: AuthedRequest, res: Response)
     return;
   }
   if (!canMutateFeedPost(post, req.user!)) {
-    res.status(403).json({ error: 'Not authorized to remove this feed post.' });
+    res.status(403).json({ error: 'Not authorized to remove this gallery post.' });
     return;
   }
   delete state.feedPosts[postId];
@@ -1071,8 +1032,11 @@ app.post('/api/feed/:postId/stream-url', requireAuth, (req: AuthedRequest, res: 
   const post = state.feedPosts[postId];
   const resolvedFileId = post?.fileId || fallbackFileId;
   const obj = resolvedFileId ? state.objects[resolvedFileId] : undefined;
-  if (!obj) {
-    res.status(404).json({ error: 'Feed post is no longer available.' });
+  const isPublishedOrAdminMedia =
+    Boolean(post) ||
+    Boolean(obj && isAdminEmail(obj.ownerEmail));
+  if (!obj || (!isPublishedOrAdminMedia && !req.user?.isAdmin)) {
+    res.status(404).json({ error: 'Gallery post is no longer available.' });
     return;
   }
   const uaHash = hashUserAgent(req.headers['user-agent']);

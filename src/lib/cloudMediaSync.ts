@@ -5,7 +5,7 @@ import {
 } from './firestoreService';
 import type { MediaCategory } from '../shared/mediaConfig';
 
-const MAX_CLOUD_SYNC_BYTES = 14 * 1024 * 1024;
+const MAX_CLOUD_SYNC_BYTES = 44 * 1024 * 1024;
 const TARGET_IMAGE_DIRECT_BYTES = 1.5 * 1024 * 1024;
 
 async function optimizeImageForCloudShare(

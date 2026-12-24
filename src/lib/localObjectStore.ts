@@ -1,9 +1,8 @@
 import { auth } from './firebase';
 import { createObjectStorageKey, createStableId } from '../shared/ids';
 import {
-  formatBytes,
+  isAdminEmail,
   getFormatByExtension,
-  getMaxFileSizeBytes,
   isMimeCompatibleWithCategory,
   sanitizeDisplayFileName,
   type MediaCategory,
@@ -127,6 +126,11 @@ export async function saveLocalMediaUpload(params: {
   const { file, signal, onProgress } = params;
   const user = auth.currentUser;
   if (!user) throw new Error('You must be signed in to upload media.');
+  const isAdminUser =
+    Boolean(user.emailVerified) && isAdminEmail(user.email);
+  if (!isAdminUser) {
+    throw new Error('Only administrators can upload media to the gallery.');
+  }
 
   const format = getFormatByExtension(file.name, file.type);
   if (!format) {
@@ -139,12 +143,8 @@ export async function saveLocalMediaUpload(params: {
     throw new Error(`MIME type "${normalizedMime}" is not compatible with ${format.label} media.`);
   }
 
-  const categoryLimit = getMaxFileSizeBytes(format.category);
   if (file.size <= 0) {
     throw new Error('Cannot upload an empty file.');
-  }
-  if (file.size > categoryLimit) {
-    throw new Error(`File exceeds maximum allowed size (${formatBytes(categoryLimit)}).`);
   }
   if (signal.aborted) {
     throw new Error('Upload cancelled.');

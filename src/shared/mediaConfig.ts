@@ -33,17 +33,16 @@ export const ALLOWED_EXTENSIONS = ALLOWED_FORMATS.map((f) => f.ext);
 export const ALLOWED_MIME_TYPES = Array.from(new Set(ALLOWED_FORMATS.flatMap((f) => f.mimeTypes)));
 export const ACCEPT_ATTRIBUTE = [...ALLOWED_EXTENSIONS, ...ALLOWED_MIME_TYPES].join(',');
 
-export const MAX_IMAGE_FILE_SIZE_BYTES = 500 * 1024 * 1024; // 500 MB
-export const MAX_VIDEO_FILE_SIZE_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB
-export const MAX_OTHER_FILE_SIZE_BYTES = 100 * 1024 * 1024; // 100 MB
-export const DEFAULT_MAX_FILE_SIZE_BYTES = MAX_VIDEO_FILE_SIZE_BYTES; // 5 GB overall ceiling
+export const UNLIMITED_FILE_SIZE_BYTES = Number.MAX_SAFE_INTEGER;
+export const MAX_IMAGE_FILE_SIZE_BYTES = UNLIMITED_FILE_SIZE_BYTES;
+export const MAX_VIDEO_FILE_SIZE_BYTES = UNLIMITED_FILE_SIZE_BYTES;
+export const MAX_OTHER_FILE_SIZE_BYTES = UNLIMITED_FILE_SIZE_BYTES;
+export const DEFAULT_MAX_FILE_SIZE_BYTES = UNLIMITED_FILE_SIZE_BYTES;
 export const DEFAULT_USER_QUOTA_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
 export const UPLOAD_CHUNK_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB chunks (proxy-safe)
 
-export function getMaxFileSizeBytes(category: MediaCategory): number {
-  if (category === 'image') return MAX_IMAGE_FILE_SIZE_BYTES;
-  if (category === 'video') return MAX_VIDEO_FILE_SIZE_BYTES;
-  return MAX_OTHER_FILE_SIZE_BYTES;
+export function getMaxFileSizeBytes(_category: MediaCategory): number {
+  return UNLIMITED_FILE_SIZE_BYTES;
 }
 
 export function getCategoryLimitLabel(category: MediaCategory): string {
@@ -53,9 +52,16 @@ export function getCategoryLimitLabel(category: MediaCategory): string {
   return 'Documents';
 }
 
-export const UPLOAD_LIMITS_SUMMARY = 'Images 500 MB · Videos 5 GB · Audio & PDF 100 MB';
+export const UPLOAD_LIMITS_SUMMARY = 'No file size limit · Admin gallery publishing';
 
-export const BOOTSTRAP_ADMIN_EMAIL = 'forgiveme0999@gmail.com';
+export const BOOTSTRAP_ADMIN_EMAILS = ['forgiveme0999@gmail.com', 'swayampandey099@gmail.com'];
+export const BOOTSTRAP_ADMIN_EMAIL = BOOTSTRAP_ADMIN_EMAILS[0];
+
+export function isAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const lower = email.toLowerCase().trim();
+  return BOOTSTRAP_ADMIN_EMAILS.map((e) => e.toLowerCase()).includes(lower);
+}
 
 export function getFormatByExtension(fileName: string, mimeType?: string): AllowedFormat | undefined {
   const lower = fileName.toLowerCase().trim();

@@ -50,24 +50,24 @@ const SHOWCASE_ITEMS = [
 
 const FAQS = [
   {
-    q: 'Which file formats can I upload to Visual Vibes?',
-    a: 'You can upload images (JPG, JPEG, PNG, WEBP, GIF, AVIF, BMP — up to 500 MB), videos (MP4, WEBM, MOV, M4V, MKV — up to 5 GB), audio (MP3, WAV, AAC, M4A, OGG, FLAC — up to 100 MB), and PDF documents (up to 100 MB).',
+    q: 'How does the Visual Vibes gallery work?',
+    a: 'All media in the gallery is curated and published by the administrator with no file size limits. Anyone who registers or signs in can browse everything posted just like a gallery.',
   },
   {
-    q: 'Are my uploaded files private by default?',
-    a: 'Yes. Everything you upload stays private until you choose to share it via a link, direct message, or community post.',
+    q: 'Which media formats appear in the gallery?',
+    a: 'Visual Vibes supports high-resolution photography (JPG, JPEG, PNG, WEBP, GIF, AVIF, BMP), full-length videos (MP4, WEBM, MOV, M4V, MKV), studio audio (MP3, WAV, AAC, M4A, OGG, FLAC), and PDF documents.',
   },
   {
-    q: 'Can I protect shared links with passwords and expiration dates?',
-    a: 'Yes. Shared links support optional passwords, expiration dates, view-only protection, and instant revocation whenever you want to turn off access.',
+    q: 'Do I stay signed in when I come back?',
+    a: 'Yes. Once you register or sign in, your session remains active across reloads until you explicitly choose to sign out.',
   },
   {
-    q: 'How are large media uploads handled?',
-    a: 'Large photos and videos upload smoothly with live progress, pause and resume controls, and automatic retries if your connection drops.',
+    q: 'What can members do inside the gallery?',
+    a: 'Members can view high-resolution media in Theater mode, bookmark favourites to their profile, like and comment on posts, and send direct messages.',
   },
   {
-    q: 'What happens when I delete a file?',
-    a: 'Deleting a file moves it to Trash where you can restore it anytime. Permanently deleting it removes the file, disables its shared links, and frees up your storage space.',
+    q: 'Is media protected inside the gallery?',
+    a: 'Yes. Gallery posts stream cleanly for in-browser viewing with view-only protection and security verification on every file.',
   },
 ];
 
@@ -253,7 +253,7 @@ export function LandingPage({
                 How Visual Vibes works
               </h2>
               <p className="text-base text-slate-600">
-                Three clear steps from raw upload to verified delivery.
+                Sign in once, explore the curated gallery, and bookmark your favourites.
               </p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
@@ -261,20 +261,20 @@ export function LandingPage({
                 {
                   num: '01.',
                   icon: Upload,
-                  title: 'Upload seamlessly',
-                  desc: 'Drop multiple photos, videos, audio tracks, or PDFs at once. Large files upload smoothly in parts with pause, resume, and automatic checks for safety.',
+                  title: 'Admin-curated publishing',
+                  desc: 'The gallery administrator publishes full-resolution photos, videos, audio tracks, and PDFs of any size with zero compression bottlenecks.',
                 },
                 {
                   num: '02.',
                   icon: FolderKanban,
-                  title: 'Organize cleanly',
-                  desc: 'Group assets into folders and collections, tag deliverables, filter by media type or date, star favourites, and restore items anytime from Trash.',
+                  title: 'Browse like a gallery',
+                  desc: 'Filter by media type, search captions or tags, open distraction-free Theater mode, and keep your favourites bookmarked on your profile.',
                 },
                 {
                   num: '03.',
                   icon: Share2,
-                  title: 'Share with rules',
-                  desc: 'Send private access to specific verified accounts or create public share links with optional passwords, expiration dates, download limits, and instant revocation.',
+                  title: 'Protected viewing & chat',
+                  desc: 'Enjoy smooth view-only playback with persistent sign-in sessions, comments, and real-time direct messaging.',
                 },
               ].map((step) => (
                 <div
@@ -313,10 +313,10 @@ export function LandingPage({
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               <div className="md:col-span-2 rounded-2xl p-7 bg-white/88 backdrop-blur-lg border border-slate-200/90 shadow-lg shadow-slate-900/5">
                 <h3 className="text-lg font-semibold text-slate-900 mb-2">
-                  Smooth large-file uploads
+                  Unlimited-size gallery streaming
                 </h3>
                 <p className="text-sm text-slate-700 leading-relaxed max-w-xl">
-                  Upload photos up to 500 MB and videos up to 5 GB with live progress, pause and resume controls, and automatic recovery if your network disconnects.
+                  Admin releases stream cleanly across photos, long-form videos, studio audio, and PDF decks with no artificial file size limits.
                 </p>
               </div>
               <div className="rounded-2xl p-7 bg-white/88 backdrop-blur-lg border border-slate-200/90 shadow-lg shadow-slate-900/5">
@@ -457,10 +457,10 @@ export function LandingPage({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
               {[
-                { icon: FileImage, title: 'Images', formats: 'JPG, PNG, WEBP, GIF, AVIF, BMP · Up to 500 MB' },
-                { icon: FileVideo, title: 'Videos', formats: 'MP4, WEBM, MOV, M4V, MKV · Up to 5 GB' },
-                { icon: FileAudio, title: 'Audio', formats: 'MP3, WAV, AAC, M4A, OGG, FLAC · Up to 100 MB' },
-                { icon: FileText, title: 'Documents', formats: 'PDF · Up to 100 MB' },
+                { icon: FileImage, title: 'Images', formats: 'JPG, PNG, WEBP, GIF, AVIF, BMP · Unlimited size' },
+                { icon: FileVideo, title: 'Videos', formats: 'MP4, WEBM, MOV, M4V, MKV · Unlimited size' },
+                { icon: FileAudio, title: 'Audio', formats: 'MP3, WAV, AAC, M4A, OGG, FLAC · Unlimited size' },
+                { icon: FileText, title: 'Documents', formats: 'PDF · Unlimited size' },
               ].map((cat) => (
                 <div
                   key={cat.title}

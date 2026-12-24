@@ -2,14 +2,15 @@ import type { NextFunction, Request, Response } from 'express';
 import { initializeApp, getApps, getApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import firebaseConfig from '../firebase-applet-config.json' with { type: 'json' };
-import { BOOTSTRAP_ADMIN_EMAIL } from '../src/shared/mediaConfig.ts';
+import { BOOTSTRAP_ADMIN_EMAILS, isAdminEmail } from '../src/shared/mediaConfig.ts';
 
 /**
  * AUTHENTICATION LAYER ONLY.
  * Strictly verifies caller identity (who you are) via Firebase ID tokens.
  * Does NOT make file-sharing, object-storage, or Firestore data-permission decisions.
  */
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || BOOTSTRAP_ADMIN_EMAIL).toLowerCase().trim();
+const adminEnv = process.env.ADMIN_EMAIL || process.env.ADMIN_EMAILS || BOOTSTRAP_ADMIN_EMAILS.join(',');
+const ADMIN_EMAILS = adminEnv.toLowerCase().split(',').map((s) => s.trim());
 
 const adminApp = getApps().length
   ? getApp()
@@ -50,7 +51,7 @@ export async function requireAuth(
       uid: decoded.uid,
       email,
       emailVerified,
-      isAdmin: emailVerified && email === ADMIN_EMAIL,
+      isAdmin: emailVerified && (ADMIN_EMAILS.includes(email) || isAdminEmail(email)),
     };
     next();
   } catch {

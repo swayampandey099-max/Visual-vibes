@@ -17,7 +17,7 @@ import {
 } from 'firebase/firestore';
 import type { User as FirebaseAuthUser } from 'firebase/auth';
 import {
-  BOOTSTRAP_ADMIN_EMAIL,
+  isAdminEmail,
   DEFAULT_MAX_FILE_SIZE_BYTES,
   DEFAULT_USER_QUOTA_BYTES,
   type MediaCategory,
@@ -77,8 +77,7 @@ export async function ensureUserProfile(authUser: FirebaseAuthUser): Promise<Use
     const userRef = doc(db, 'users', authUser.uid);
     const snap = await getDoc(userRef);
     const isBootstrapAdmin =
-      Boolean(authUser.emailVerified) &&
-      (authUser.email || '').toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
+      Boolean(authUser.emailVerified) && isAdminEmail(authUser.email);
 
     if (!snap.exists()) {
       const displayName = (authUser.displayName || authUser.email?.split('@')[0] || 'Creator').slice(0, 100);
@@ -799,7 +798,7 @@ export async function getPlatformSettings(): Promise<PlatformSettingItem> {
     allowPublicLinks: true,
     requireScanBeforeShare: true,
     maintenanceMode: false,
-    updatedBy: BOOTSTRAP_ADMIN_EMAIL,
+    updatedBy: 'forgiveme0999@gmail.com',
   };
 }
 
@@ -1198,7 +1197,8 @@ export async function deleteUserAccountDocs(uid: string): Promise<void> {
 // Cloud-Synced Shared Media (Cross-user / cross-device fallback streaming)
 // ---------------------------------------------------------------------------
 const CLOUD_CHUNK_CHARS = 480_000; // ~360 KB raw per chunk doc, safely < 1 MiB doc cap
-const MAX_CLOUD_CHUNKS = 64;
+const MAX_CLOUD_CHUNKS = 128; // ~45 MB cloud fallback cap
+const CHUNKS_PER_BATCH = 10; // ~4.8 MB per batch, safely under Firestore 10 MiB batch cap
 
 function uint8ToBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -1234,14 +1234,15 @@ export async function saveCloudSharedMedia(input: {
   for (let i = 0; i < base64.length; i += CLOUD_CHUNK_CHARS) {
     chunks.push(base64.slice(i, i + CLOUD_CHUNK_CHARS));
   }
-  if (chunks.length === 0 || chunks.length > MAX_CLOUD_CHUNKS || input.bytes.byteLength > 16 * 1024 * 1024) {
-    throw new Error('Media exceeds cloud preview size limit.');
+  if (chunks.length === 0 || chunks.length > MAX_CLOUD_CHUNKS || input.bytes.byteLength > 64 * 1024 * 1024) {
+    throw new Error('Media exceeds browser-only cloud preview limit.');
   }
 
   const manifestRef = doc(db, 'sharedMedia', input.fileId);
   try {
-    const batch = writeBatch(db);
-    batch.set(manifestRef, {
+    // Batch 0: manifest + first CHUNKS_PER_BATCH chunks
+    const firstBatch = writeBatch(db);
+    firstBatch.set(manifestRef, {
       ownerId: input.ownerId,
       fileId: input.fileId,
       mimeType: input.mimeType.slice(0, 100),
@@ -1252,17 +1253,35 @@ export async function saveCloudSharedMedia(input: {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    chunks.forEach((chunkData, index) => {
+    const firstSliceEnd = Math.min(chunks.length, CHUNKS_PER_BATCH);
+    for (let index = 0; index < firstSliceEnd; index += 1) {
       const chunkId = `chk_${String(index).padStart(4, '0')}`;
       const chunkRef = doc(db, 'sharedMedia', input.fileId, 'chunks', chunkId);
-      batch.set(chunkRef, {
+      firstBatch.set(chunkRef, {
         ownerId: input.ownerId,
         index,
-        data: chunkData,
+        data: chunks[index],
         createdAt: serverTimestamp(),
       });
-    });
-    await batch.commit();
+    }
+    await firstBatch.commit();
+
+    // Subsequent sequential batches of CHUNKS_PER_BATCH chunks
+    for (let start = firstSliceEnd; start < chunks.length; start += CHUNKS_PER_BATCH) {
+      const nextBatch = writeBatch(db);
+      const end = Math.min(chunks.length, start + CHUNKS_PER_BATCH);
+      for (let index = start; index < end; index += 1) {
+        const chunkId = `chk_${String(index).padStart(4, '0')}`;
+        const chunkRef = doc(db, 'sharedMedia', input.fileId, 'chunks', chunkId);
+        nextBatch.set(chunkRef, {
+          ownerId: input.ownerId,
+          index,
+          data: chunks[index],
+          createdAt: serverTimestamp(),
+        });
+      }
+      await nextBatch.commit();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `sharedMedia/${input.fileId}`);
   }

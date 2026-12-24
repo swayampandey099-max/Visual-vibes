@@ -57,7 +57,7 @@ import {
   updateMediaFile,
 } from './services/database';
 import {
-  BOOTSTRAP_ADMIN_EMAIL,
+  isAdminEmail,
   DEFAULT_MAX_FILE_SIZE_BYTES,
   formatBytes,
 } from './shared/mediaConfig';
@@ -133,6 +133,17 @@ const VALID_VIEWS: AppView[] = [
   'admin',
 ];
 
+const ADMIN_ONLY_VIEWS: AppView[] = [
+  'overview',
+  'uploads',
+  'files',
+  'recent',
+  'shared',
+  'favourites',
+  'trash',
+  'admin',
+];
+
 function getInitialActiveView(): AppView {
   try {
     const saved = localStorage.getItem(ACTIVE_VIEW_STORAGE_KEY) as AppView | null;
@@ -140,7 +151,7 @@ function getInitialActiveView(): AppView {
   } catch {
     // ignore storage errors
   }
-  return 'overview';
+  return 'feed';
 }
 
 function readCachedProfile(uid: string): UserProfile | null {
@@ -243,12 +254,20 @@ function WorkspaceApp() {
   const sessionRecordedRef = useRef<string | null>(null);
   const pausedIdsRef = useRef<Set<string>>(new Set());
   const filesRef = useRef<MediaFileItem[]>([]);
-  const pendingBytesRef = useRef<Map<string, number>>(new Map());
   const undoTimerRef = useRef<number | null>(null);
+
+  const isAdmin =
+    Boolean(authUser?.emailVerified) && isAdminEmail(authUser?.email);
 
   useEffect(() => {
     filesRef.current = files;
   }, [files]);
+
+  useEffect(() => {
+    if (authReady && authUser && !isAdmin && ADMIN_ONLY_VIEWS.includes(activeView)) {
+      setActiveView('feed');
+    }
+  }, [authReady, authUser, isAdmin, activeView]);
 
   const showUndo = useCallback((label: string, onUndo: () => Promise<void>) => {
     if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
@@ -377,12 +396,12 @@ function WorkspaceApp() {
     try {
       const [latestProfile, f, fld, lnk, out, inc, jobs, ntfs, logs, sess, cfg] = await Promise.all([
         ensureUserProfile(authUser).catch(() => profile),
-        listUserMediaFiles(authUser.uid),
-        listFolders(authUser.uid),
-        listMySharedLinks(authUser.uid),
-        listMyOutgoingShares(authUser.uid),
-        authUser.email ? listSharedWithMe(authUser.email) : Promise.resolve([]),
-        listUploadJobs(authUser.uid),
+        isAdmin ? listUserMediaFiles(authUser.uid) : Promise.resolve([]),
+        isAdmin ? listFolders(authUser.uid) : Promise.resolve([]),
+        isAdmin ? listMySharedLinks(authUser.uid) : Promise.resolve([]),
+        isAdmin ? listMyOutgoingShares(authUser.uid) : Promise.resolve([]),
+        isAdmin && authUser.email ? listSharedWithMe(authUser.email) : Promise.resolve([]),
+        isAdmin ? listUploadJobs(authUser.uid) : Promise.resolve([]),
         listNotifications(authUser.uid),
         listMyAuditLogs(authUser.uid),
         listUserSessions(authUser.uid),
@@ -403,11 +422,11 @@ function WorkspaceApp() {
       setMaxFileSizeBytes(Math.max(cfg.maxFileSizeBytes, DEFAULT_MAX_FILE_SIZE_BYTES));
     } catch (err) {
       console.error('Workspace load error:', err);
-      notify('Could not refresh library', 'error', getReadableErrorMessage(err));
+      notify('Could not refresh workspace', 'error', getReadableErrorMessage(err));
     } finally {
       setDataLoading(false);
     }
-  }, [authUser, profile, notify]);
+  }, [authUser, profile, isAdmin, notify]);
 
   useEffect(() => {
     if (authReady && authUser && profile && !shareToken) {
@@ -424,10 +443,14 @@ function WorkspaceApp() {
     return unsub;
   }, [authReady, authUser, profile, shareToken]);
 
-  // Upload runner
+  // Upload runner (admin only, unlimited size)
   const runUploadTask = useCallback(
     async (task: ActiveUploadTask) => {
       if (!authUser || !profile) return;
+      if (!isAdmin) {
+        notify('Admin access required', 'error', 'Only administrators can upload media.');
+        return;
+      }
       const controller = new AbortController();
       setUploadTasks((prev) =>
         prev.map((t) =>
@@ -436,35 +459,6 @@ function WorkspaceApp() {
             : t
         )
       );
-
-      // Quota pre-check using live ref + in-flight queued bytes reservation
-      const committedUsed = filesRef.current
-        .filter((f) => !f.isTrashed)
-        .reduce((s, f) => s + f.sizeBytes, 0);
-      const reservedByOthers = Array.from(pendingBytesRef.current.entries())
-        .filter(([id]) => id !== task.localId)
-        .reduce((s, [, sz]) => s + sz, 0);
-      const projectedUsed = committedUsed + reservedByOthers;
-
-      if (projectedUsed + task.sizeBytes > profile.storageQuotaBytes) {
-        const remaining = Math.max(0, profile.storageQuotaBytes - projectedUsed);
-        const msg = `Insufficient storage quota (${formatBytes(remaining)} remaining).`;
-        setUploadTasks((prev) =>
-          prev.map((t) => (t.localId === task.localId ? { ...t, status: 'failed', error: msg } : t))
-        );
-        await recordUploadJob({
-          ownerId: authUser.uid,
-          fileName: task.fileName,
-          mimeType: task.file.type || 'application/octet-stream',
-          sizeBytes: task.sizeBytes,
-          bytesUploaded: 0,
-          status: 'failed',
-          errorMessage: msg,
-        }).catch(() => undefined);
-        return;
-      }
-
-      pendingBytesRef.current.set(task.localId, task.sizeBytes);
 
       try {
         const resumeState =
@@ -616,14 +610,16 @@ function WorkspaceApp() {
         }).catch(() => undefined);
         notify(isQuarantined ? 'File blocked' : 'Upload failed', 'error', msg);
         void refreshWorkspace();
-      } finally {
-        pendingBytesRef.current.delete(task.localId);
       }
     },
-    [authUser, profile, notify, refreshWorkspace]
+    [authUser, profile, isAdmin, notify, refreshWorkspace]
   );
 
   function enqueueFiles(fileList: File[]) {
+    if (!isAdmin) {
+      notify('Admin access required', 'error', 'Only administrators can upload media.');
+      return;
+    }
     const targetFolderId = uploadFolderId || undefined;
     const newTasks: ActiveUploadTask[] = fileList.map((file) => ({
       localId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -687,7 +683,7 @@ function WorkspaceApp() {
   async function handleSignOut() {
     clearCachedSessionStorage(authUser?.uid);
     setViewingProfileCreator(null);
-    setActiveView('overview');
+    setActiveView('feed');
     await signOut(auth);
   }
 
@@ -771,11 +767,10 @@ function WorkspaceApp() {
     );
   }
 
-  const isAdmin =
-    Boolean(authUser.emailVerified) &&
-    (authUser.email || '').toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
   const usedBytes = files.filter((f) => !f.isTrashed).reduce((acc, f) => acc + f.sizeBytes, 0);
   const unreadNotifs = notifications.filter((n) => !n.isRead).length;
+  const currentView: AppView =
+    !isAdmin && ADMIN_ONLY_VIEWS.includes(activeView) ? 'feed' : activeView;
 
   async function handleDownloadFile(file: MediaFileItem) {
     try {
@@ -830,44 +825,60 @@ function WorkspaceApp() {
     return sum + (unread || 0);
   }, 0);
 
-  const navItems: { id: AppView; label: string; icon: typeof LayoutDashboard; badge?: number }[] = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'feed', label: 'Visual Feed', icon: Compass },
-    { id: 'profile', label: 'Profile', icon: UserIcon },
-    { id: 'messages', label: 'Messages', icon: MessageSquare, badge: unreadMessagesCount },
-    { id: 'files', label: 'My Files', icon: FolderOpen },
-    { id: 'recent', label: 'Recent', icon: Clock },
-    { id: 'shared', label: 'Shared', icon: Share2 },
-    { id: 'favourites', label: 'Favourites', icon: Star },
-    { id: 'uploads', label: 'Uploads', icon: UploadCloud },
-    { id: 'trash', label: 'Trash', icon: Trash2 },
-    { id: 'settings', label: 'Settings', icon: Settings },
-    { id: 'help', label: 'Help & Support', icon: HelpCircle },
-    ...(isAdmin ? [{ id: 'admin' as AppView, label: 'Admin', icon: Shield }] : []),
-  ];
+  const navItems: { id: AppView; label: string; icon: typeof LayoutDashboard; badge?: number }[] = isAdmin
+    ? [
+        { id: 'feed', label: 'Gallery', icon: Compass },
+        { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+        { id: 'uploads', label: 'Uploads', icon: UploadCloud },
+        { id: 'files', label: 'My Files', icon: FolderOpen },
+        { id: 'recent', label: 'Recent', icon: Clock },
+        { id: 'shared', label: 'Shared', icon: Share2 },
+        { id: 'favourites', label: 'Favourites', icon: Star },
+        { id: 'trash', label: 'Trash', icon: Trash2 },
+        { id: 'profile', label: 'Profile', icon: UserIcon },
+        { id: 'messages', label: 'Messages', icon: MessageSquare, badge: unreadMessagesCount },
+        { id: 'admin', label: 'Admin', icon: Shield },
+        { id: 'settings', label: 'Settings', icon: Settings },
+        { id: 'help', label: 'Help & Support', icon: HelpCircle },
+      ]
+    : [
+        { id: 'feed', label: 'Gallery', icon: Compass },
+        { id: 'profile', label: 'Profile', icon: UserIcon },
+        { id: 'messages', label: 'Messages', icon: MessageSquare, badge: unreadMessagesCount },
+        { id: 'settings', label: 'Settings', icon: Settings },
+        { id: 'help', label: 'Help & Support', icon: HelpCircle },
+      ];
 
-  const mobileTabs: { id: AppView; label: string; icon: typeof LayoutDashboard; badge?: number }[] = [
-    { id: 'overview', label: 'Home', icon: LayoutDashboard },
-    { id: 'feed', label: 'Feed', icon: Compass },
-    { id: 'uploads', label: 'Upload', icon: UploadCloud },
-    { id: 'messages', label: 'DMs', icon: MessageSquare, badge: unreadMessagesCount },
-    { id: 'profile', label: 'Profile', icon: UserIcon },
-  ];
+  const mobileTabs: { id: AppView; label: string; icon: typeof LayoutDashboard; badge?: number }[] = isAdmin
+    ? [
+        { id: 'feed', label: 'Gallery', icon: Compass },
+        { id: 'overview', label: 'Home', icon: LayoutDashboard },
+        { id: 'uploads', label: 'Upload', icon: UploadCloud },
+        { id: 'messages', label: 'DMs', icon: MessageSquare, badge: unreadMessagesCount },
+        { id: 'profile', label: 'Profile', icon: UserIcon },
+      ]
+    : [
+        { id: 'feed', label: 'Gallery', icon: Compass },
+        { id: 'profile', label: 'Profile', icon: UserIcon },
+        { id: 'messages', label: 'DMs', icon: MessageSquare, badge: unreadMessagesCount },
+        { id: 'settings', label: 'Settings', icon: Settings },
+        { id: 'help', label: 'Help', icon: HelpCircle },
+      ];
 
-  const activeNavLabel = navItems.find((n) => n.id === activeView)?.label || 'Overview';
+  const activeNavLabel = navItems.find((n) => n.id === currentView)?.label || 'Gallery';
 
   return (
     <div className="min-h-screen text-slate-900 dark:text-slate-100 flex">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 vv-glass-strong border-r border-slate-200/70 dark:border-white/10 sticky top-0 h-screen">
         <div className="h-16 px-5 border-b border-slate-200/70 dark:border-white/10 flex items-center">
-          <button type="button" onClick={() => setActiveView('overview')}>
+          <button type="button" onClick={() => setActiveView('feed')}>
             <BrandLogo size="sm" />
           </button>
         </div>
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
           {navItems.map((item) => {
-            const active = activeView === item.id;
+            const active = currentView === item.id;
             return (
               <button
                 key={item.id}
@@ -894,23 +905,22 @@ function WorkspaceApp() {
           })}
         </nav>
         <div className="p-4 border-t border-slate-200/70 dark:border-white/10 space-y-2.5">
-          <div className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
-            <div className="flex justify-between mb-1">
-              <span>Storage</span>
-              <span className="font-medium">{formatBytes(usedBytes)}</span>
+          {isAdmin ? (
+            <div className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
+              <div className="flex justify-between mb-1">
+                <span>Admin Storage</span>
+                <span className="font-semibold text-[#0891B2]">Unlimited</span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {formatBytes(usedBytes)} uploaded
+              </p>
             </div>
-            <div className="h-1.5 rounded-full bg-slate-200/80 dark:bg-[#171E30] overflow-hidden">
-              <div
-                className="h-full bg-[#0891B2] dark:bg-[#22D3EE]"
-                style={{
-                  width: `${Math.min(100, Math.round((usedBytes / Math.max(1, profile.storageQuotaBytes)) * 100))}%`,
-                }}
-              />
+          ) : (
+            <div className="text-xs text-slate-600 dark:text-slate-300">
+              <p className="font-medium text-slate-800 truncate">{profile.displayName}</p>
+              <p className="text-[11px] text-slate-500">Curated Gallery Member</p>
             </div>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              {formatBytes(profile.storageQuotaBytes)} total
-            </p>
-          </div>
+          )}
           <button
             type="button"
             onClick={() => void handleSignOut()}
@@ -952,7 +962,7 @@ function WorkspaceApp() {
                     setMobileMenuOpen(false);
                   }}
                   className={`w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-lg ${
-                    activeView === item.id
+                    currentView === item.id
                       ? 'bg-[#0891B2]/12 text-[#0891B2] dark:text-[#22D3EE]'
                       : 'text-slate-700 dark:text-slate-300'
                   }`}
@@ -1102,12 +1112,12 @@ function WorkspaceApp() {
 
         <main
           className={`flex-1 max-w-7xl w-full mx-auto ${
-            activeView === 'messages' && mobileChatOpen
+            currentView === 'messages' && mobileChatOpen
               ? 'p-2 sm:p-6 lg:p-8 pb-2 lg:pb-8'
               : 'p-3.5 sm:p-6 lg:p-8 pb-24 lg:pb-8'
           }`}
         >
-          {dataLoading && files.length === 0 && activeView === 'overview' ? (
+          {dataLoading && files.length === 0 && currentView === 'overview' && isAdmin ? (
             <div className="space-y-4">
               <div className="h-10 w-64 rounded-lg bg-slate-200/70 dark:bg-[#171E30] animate-pulse" />
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1128,7 +1138,7 @@ function WorkspaceApp() {
                 </div>
               }
             >
-              {activeView === 'overview' && (
+              {currentView === 'overview' && isAdmin && (
                 <DashboardOverview
                   profile={profile}
                   files={files}
@@ -1147,9 +1157,10 @@ function WorkspaceApp() {
                 />
               )}
 
-              {activeView === 'feed' && (
+              {currentView === 'feed' && (
                 <FeedView
                   profile={profile}
+                  isAdmin={isAdmin}
                   userFiles={files}
                   preselectedFileId={feedPreselectFileId}
                   onClearPreselectedFile={() => setFeedPreselectFileId(null)}
@@ -1166,12 +1177,14 @@ function WorkspaceApp() {
                 />
               )}
 
-              {activeView === 'profile' && (
+              {currentView === 'profile' && (
                 <ProfileView
                   viewerProfile={profile}
+                  isAdmin={isAdmin}
                   targetCreator={viewingProfileCreator}
                   userFiles={files}
                   onBackToOwnProfile={() => setViewingProfileCreator(null)}
+                  onOpenGallery={() => setActiveView('feed')}
                   onOpenSettings={() => setActiveView('settings')}
                   onOpenLibrary={() => setActiveView('files')}
                   onMessageCreator={(creator) => {
@@ -1182,7 +1195,7 @@ function WorkspaceApp() {
                 />
               )}
 
-              {activeView === 'messages' && (
+              {currentView === 'messages' && (
                 <MessagesView
                   profile={profile}
                   conversations={conversations}
@@ -1192,15 +1205,16 @@ function WorkspaceApp() {
                 />
               )}
 
-              {(activeView === 'files' ||
-                activeView === 'recent' ||
-                activeView === 'favourites' ||
-                activeView === 'trash') && (
+              {isAdmin &&
+                (currentView === 'files' ||
+                  currentView === 'recent' ||
+                  currentView === 'favourites' ||
+                  currentView === 'trash') && (
                 <MediaLibraryView
                   mode={
-                    activeView === 'files'
+                    currentView === 'files'
                       ? 'all'
-                      : activeView
+                      : currentView
                   }
                   files={files}
                   folders={folders}
@@ -1284,7 +1298,7 @@ function WorkspaceApp() {
                 />
               )}
 
-              {activeView === 'uploads' && (
+              {isAdmin && currentView === 'uploads' && (
                 <UploadManagerPanel
                   tasks={uploadTasks}
                   jobs={uploadJobs}
@@ -1307,7 +1321,7 @@ function WorkspaceApp() {
                 />
               )}
 
-              {activeView === 'shared' && (
+              {isAdmin && currentView === 'shared' && (
                 <SharedView
                   sharedLinks={sharedLinks}
                   outgoingShares={outgoingShares}
@@ -1323,9 +1337,10 @@ function WorkspaceApp() {
                 />
               )}
 
-              {activeView === 'settings' && (
+              {currentView === 'settings' && (
                 <SettingsView
                   profile={profile}
+                  isAdmin={isAdmin}
                   usedBytes={usedBytes}
                   sessions={sessions}
                   currentSessionId={currentSessionId}
@@ -1334,9 +1349,9 @@ function WorkspaceApp() {
                 />
               )}
 
-              {activeView === 'help' && <HelpSupportView profile={profile} />}
+              {currentView === 'help' && <HelpSupportView profile={profile} />}
 
-              {activeView === 'admin' && isAdmin && (
+              {currentView === 'admin' && isAdmin && (
                 <AdminDashboardView currentAdminEmail={profile.email} />
               )}
             </Suspense>
@@ -1345,14 +1360,14 @@ function WorkspaceApp() {
       </div>
 
       {/* Mobile Bottom Tab Bar (hidden when inside an active DM thread so keyboard has room) */}
-      {!(activeView === 'messages' && mobileChatOpen) && (
+      {!(currentView === 'messages' && mobileChatOpen) && (
         <nav
           aria-label="Mobile navigation"
           className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200/70 dark:border-white/10 vv-glass-strong pb-[env(safe-area-inset-bottom)]"
         >
           <div className="grid grid-cols-5 h-16">
             {mobileTabs.map((tab) => {
-              const active = activeView === tab.id;
+              const active = currentView === tab.id;
               return (
                 <button
                   key={tab.id}

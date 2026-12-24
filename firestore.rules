@@ -65,8 +65,8 @@ service cloud.firestore {
         && isOptString(data, 'photoURL', 500)
         && data.role in ['user', 'admin']
         && data.status in ['active', 'suspended']
-        && data.storageQuotaBytes is number && data.storageQuotaBytes >= 0 && data.storageQuotaBytes <= 1099511627776
-        && data.storageUsedBytes is number && data.storageUsedBytes >= 0 && data.storageUsedBytes <= 1099511627776
+        && data.storageQuotaBytes is number && data.storageQuotaBytes >= 0
+        && data.storageUsedBytes is number && data.storageUsedBytes >= 0
         && (!('theme' in data) || data.theme in ['light', 'dark', 'system'])
         && isOptBool(data, 'twoFactorEnabled')
         && (!('notificationPrefs' in data) || (data.notificationPrefs is map && data.notificationPrefs.keys().hasOnly(['uploads', 'shares', 'storageAlerts', 'securityAlerts'])))
@@ -110,7 +110,7 @@ service cloud.firestore {
         && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 100
         && data.extension is string && data.extension.size() >= 1 && data.extension.size() <= 16
         && data.mediaType in ['image', 'video', 'audio', 'pdf']
-        && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 5368709120
+        && data.sizeBytes is number && data.sizeBytes >= 0
         && data.sha256 is string && data.sha256.size() <= 128
         && data.storageKey is string && isValidId(data.storageKey)
         && isOptString(data, 'folderId', 128)
@@ -234,7 +234,7 @@ service cloud.firestore {
         && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200
         && data.mediaType in ['image', 'video', 'audio', 'pdf']
         && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 100
-        && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 5368709120
+        && data.sizeBytes is number && data.sizeBytes >= 0
         && data.caption is string && data.caption.size() <= 800
         && isValidTagList(data)
         && data.allowDownload is bool && data.allowDownload == false
@@ -288,8 +288,8 @@ service cloud.firestore {
         && data.fileId is string && data.fileId == fileId && isValidId(data.fileId)
         && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 100
         && data.mediaType in ['image', 'video', 'audio', 'pdf']
-        && data.sizeBytes is number && data.sizeBytes > 0 && data.sizeBytes <= 16777216
-        && data.chunkCount is number && data.chunkCount >= 1 && data.chunkCount <= 64
+        && data.sizeBytes is number && data.sizeBytes > 0 && data.sizeBytes <= 67108864
+        && data.chunkCount is number && data.chunkCount >= 1 && data.chunkCount <= 128
         && data.isPublicFeed is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -297,7 +297,7 @@ service cloud.firestore {
 
     function isValidSharedMediaChunk(data) {
       return data.ownerId is string && isValidId(data.ownerId)
-        && data.index is number && data.index >= 0 && data.index < 64
+        && data.index is number && data.index >= 0 && data.index < 128
         && data.data is string && data.data.size() >= 1 && data.data.size() <= 750000
         && data.createdAt is timestamp;
     }
@@ -357,13 +357,13 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------
-    // /folders/{folderId}
+    // /folders/{folderId} — Admin-only media organization
     // ------------------------------------------------------------------
     match /folders/{folderId} {
       allow get: if isValidId(folderId) && (isOwner(existing().ownerId) || isAdmin());
       allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
 
-      allow create: if isVerified() && isValidId(folderId)
+      allow create: if isAdmin() && isValidId(folderId)
         && isValidFolder(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().keys().hasAll(['ownerId', 'name', 'isTrashed', 'createdAt', 'updatedAt'])
@@ -371,24 +371,23 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isVerified() && isValidId(folderId) && isValidFolder(incoming())
+      allow update: if isAdmin() && isValidId(folderId) && isValidFolder(incoming())
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (isOwner(existing().ownerId) || isAdmin())
         && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'parentId', 'color', 'isTrashed', 'updatedAt']);
 
-      allow delete: if isVerified() && isValidId(folderId) && (isOwner(existing().ownerId) || isAdmin());
+      allow delete: if isAdmin() && isValidId(folderId);
     }
 
     // ------------------------------------------------------------------
-    // /collections/{collectionId}
+    // /collections/{collectionId} — Admin-only curated collections
     // ------------------------------------------------------------------
     match /collections/{collectionId} {
       allow get: if isValidId(collectionId) && (isOwner(existing().ownerId) || isAdmin());
       allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
 
-      allow create: if isVerified() && isValidId(collectionId)
+      allow create: if isAdmin() && isValidId(collectionId)
         && isValidCollection(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().keys().hasAll(['ownerId', 'name', 'createdAt', 'updatedAt'])
@@ -396,24 +395,23 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isVerified() && isValidId(collectionId) && isValidCollection(incoming())
+      allow update: if isAdmin() && isValidId(collectionId) && isValidCollection(incoming())
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (isOwner(existing().ownerId) || isAdmin())
         && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'coverFileId', 'updatedAt']);
 
-      allow delete: if isVerified() && isValidId(collectionId) && (isOwner(existing().ownerId) || isAdmin());
+      allow delete: if isAdmin() && isValidId(collectionId);
     }
 
     // ------------------------------------------------------------------
-    // /mediaFiles/{fileId}
+    // /mediaFiles/{fileId} — Admin-only uploads & library writes
     // ------------------------------------------------------------------
     match /mediaFiles/{fileId} {
       allow get: if isValidId(fileId) && (isOwner(existing().ownerId) || isAdmin());
       allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
 
-      allow create: if isVerified() && isValidId(fileId)
+      allow create: if isAdmin() && isValidId(fileId)
         && isValidMediaFile(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().keys().hasAll(['ownerId', 'name', 'originalName', 'mimeType', 'extension', 'mediaType', 'sizeBytes', 'sha256', 'storageKey', 'status', 'scanStatus', 'isFavourite', 'isTrashed', 'isPublicShared', 'createdAt', 'updatedAt'])
@@ -421,29 +419,26 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isVerified() && isValidId(fileId) && isValidMediaFile(incoming())
+      allow update: if isAdmin() && isValidId(fileId) && isValidMediaFile(incoming())
         && incoming().ownerId == existing().ownerId
         && incoming().storageKey == existing().storageKey
         && incoming().sizeBytes == existing().sizeBytes
         && incoming().sha256 == existing().sha256
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (
-          (isOwner(existing().ownerId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'folderId', 'collectionId', 'isFavourite', 'isTrashed', 'isPublicShared', 'description', 'tags', 'lastAccessedAt', 'status', 'scanStatus', 'updatedAt']))
-          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scanStatus', 'isTrashed', 'isPublicShared', 'updatedAt']))
-        );
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'folderId', 'collectionId', 'isFavourite', 'isTrashed', 'isPublicShared', 'description', 'tags', 'lastAccessedAt', 'status', 'scanStatus', 'updatedAt']);
 
-      allow delete: if isVerified() && isValidId(fileId) && (isOwner(existing().ownerId) || isAdmin());
+      allow delete: if isAdmin() && isValidId(fileId);
     }
 
     // ------------------------------------------------------------------
-    // /sharedLinks/{linkId}
+    // /sharedLinks/{linkId} — Admin-only share link creation
     // ------------------------------------------------------------------
     match /sharedLinks/{linkId} {
       allow get: if isValidId(linkId) && (isOwner(existing().ownerId) || isAdmin());
       allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
 
-      allow create: if isVerified() && isValidId(linkId)
+      allow create: if isAdmin() && isValidId(linkId)
         && isValidSharedLink(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().keys().hasAll(['ownerId', 'fileId', 'fileName', 'mediaType', 'token', 'isPasswordProtected', 'allowDownload', 'isRevoked', 'accessCount', 'createdAt', 'updatedAt'])
@@ -451,20 +446,19 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isVerified() && isValidId(linkId) && isValidSharedLink(incoming())
+      allow update: if isAdmin() && isValidId(linkId) && isValidSharedLink(incoming())
         && incoming().ownerId == existing().ownerId
         && incoming().fileId == existing().fileId
         && incoming().token == existing().token
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (isOwner(existing().ownerId) || isAdmin())
         && incoming().diff(existing()).affectedKeys().hasOnly(['isPasswordProtected', 'allowDownload', 'expiresAt', 'isRevoked', 'accessCount', 'updatedAt']);
 
-      allow delete: if isVerified() && isValidId(linkId) && (isOwner(existing().ownerId) || isAdmin());
+      allow delete: if isAdmin() && isValidId(linkId);
     }
 
     // ------------------------------------------------------------------
-    // /sharingPermissions/{permId} — private shares with registered users
+    // /sharingPermissions/{permId} — Admin-only private sharing grants
     // ------------------------------------------------------------------
     match /sharingPermissions/{permId} {
       allow get: if isValidId(permId) && (
@@ -478,7 +472,7 @@ service cloud.firestore {
         || isAdmin()
       );
 
-      allow create: if isVerified() && isValidId(permId)
+      allow create: if isAdmin() && isValidId(permId)
         && isValidSharingPermission(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().ownerEmail == request.auth.token.email
@@ -487,26 +481,25 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isVerified() && isValidId(permId) && isValidSharingPermission(incoming())
+      allow update: if isAdmin() && isValidId(permId) && isValidSharingPermission(incoming())
         && incoming().ownerId == existing().ownerId
         && incoming().fileId == existing().fileId
         && incoming().recipientEmail == existing().recipientEmail
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (isOwner(existing().ownerId) || isAdmin())
         && incoming().diff(existing()).affectedKeys().hasOnly(['permission', 'isRevoked', 'updatedAt']);
 
-      allow delete: if isVerified() && isValidId(permId) && (isOwner(existing().ownerId) || isAdmin());
+      allow delete: if isAdmin() && isValidId(permId);
     }
 
     // ------------------------------------------------------------------
-    // /uploadJobs/{jobId}
+    // /uploadJobs/{jobId} — Admin-only upload job history
     // ------------------------------------------------------------------
     match /uploadJobs/{jobId} {
       allow get: if isValidId(jobId) && (isOwner(existing().ownerId) || isAdmin());
       allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
 
-      allow create: if isVerified() && isValidId(jobId)
+      allow create: if isAdmin() && isValidId(jobId)
         && isValidUploadJob(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().keys().hasAll(['ownerId', 'fileName', 'mimeType', 'sizeBytes', 'bytesUploaded', 'status', 'createdAt', 'updatedAt'])
@@ -514,14 +507,13 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isVerified() && isValidId(jobId) && isValidUploadJob(incoming())
+      allow update: if isAdmin() && isValidId(jobId) && isValidUploadJob(incoming())
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (isOwner(existing().ownerId) || isAdmin())
         && incoming().diff(existing()).affectedKeys().hasOnly(['fileId', 'bytesUploaded', 'status', 'errorMessage', 'updatedAt']);
 
-      allow delete: if isVerified() && isValidId(jobId) && (isOwner(existing().ownerId) || isAdmin());
+      allow delete: if isAdmin() && isValidId(jobId);
     }
 
     // ------------------------------------------------------------------
@@ -630,13 +622,13 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------
-    // /feedPosts/{postId} — Protected view-only visual feed posts
+    // /feedPosts/{postId} — Admin-curated Gallery posts, readable by all signed-in users
     // ------------------------------------------------------------------
     match /feedPosts/{postId} {
       allow get: if isValidId(postId) && isSignedIn();
       allow list: if isSignedIn();
 
-      allow create: if isVerified() && isValidId(postId)
+      allow create: if isAdmin() && isValidId(postId)
         && isValidFeedPost(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().allowDownload == false
@@ -645,18 +637,16 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isVerified() && isValidId(postId)
+      allow update: if isAdmin() && isValidId(postId)
         && isValidFeedPost(incoming())
         && incoming().ownerId == existing().ownerId
         && incoming().fileId == existing().fileId
         && incoming().allowDownload == false
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (isOwner(existing().ownerId) || isAdmin())
         && incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'tags', 'updatedAt']);
 
-      allow delete: if isVerified() && isValidId(postId)
-        && (isOwner(existing().ownerId) || isAdmin());
+      allow delete: if isAdmin() && isValidId(postId);
 
       match /likes/{userId} {
         allow get: if isValidId(postId) && isValidId(userId) && isSignedIn();
@@ -749,7 +739,7 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------
-    // /sharedMedia/{fileId} — Cloud-synced media manifests & chunks
+    // /sharedMedia/{fileId} — Admin-written cloud fallback manifests & chunks
     // ------------------------------------------------------------------
     match /sharedMedia/{fileId} {
       allow get: if isValidId(fileId) && isSignedIn()
@@ -757,7 +747,7 @@ service cloud.firestore {
       allow list: if isSignedIn()
         && (existing().isPublicFeed == true || existing().ownerId == request.auth.uid || isAdmin());
 
-      allow create: if isVerified() && isValidId(fileId)
+      allow create: if isAdmin() && isValidId(fileId)
         && isValidSharedMedia(incoming(), fileId)
         && incoming().ownerId == request.auth.uid
         && incoming().keys().hasAll(['ownerId', 'fileId', 'mimeType', 'mediaType', 'sizeBytes', 'chunkCount', 'isPublicFeed', 'createdAt', 'updatedAt'])
@@ -765,17 +755,15 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isVerified() && isValidId(fileId)
+      allow update: if isAdmin() && isValidId(fileId)
         && isValidSharedMedia(incoming(), fileId)
         && incoming().ownerId == existing().ownerId
         && incoming().fileId == existing().fileId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (isOwner(existing().ownerId) || isAdmin())
         && incoming().diff(existing()).affectedKeys().hasOnly(['mimeType', 'mediaType', 'sizeBytes', 'chunkCount', 'isPublicFeed', 'updatedAt']);
 
-      allow delete: if isVerified() && isValidId(fileId)
-        && (isOwner(existing().ownerId) || isAdmin());
+      allow delete: if isAdmin() && isValidId(fileId);
 
       match /chunks/{chunkId} {
         allow get: if isValidId(fileId) && isValidId(chunkId) && isSignedIn()
@@ -791,17 +779,19 @@ service cloud.firestore {
             || isAdmin()
           );
 
-        allow create: if isVerified() && isValidId(fileId) && isValidId(chunkId)
+        allow create: if isAdmin() && isValidId(fileId) && isValidId(chunkId)
           && isValidSharedMediaChunk(incoming())
           && incoming().ownerId == request.auth.uid
-          && getAfter(/databases/$(database)/documents/sharedMedia/$(fileId)).data.ownerId == request.auth.uid
+          && (
+            get(/databases/$(database)/documents/sharedMedia/$(fileId)).data.ownerId == request.auth.uid
+            || getAfter(/databases/$(database)/documents/sharedMedia/$(fileId)).data.ownerId == request.auth.uid
+          )
           && incoming().keys().hasAll(['ownerId', 'index', 'data', 'createdAt'])
           && incoming().keys().hasOnly(['ownerId', 'index', 'data', 'createdAt'])
           && incoming().createdAt == request.time;
 
         allow update: if false;
-        allow delete: if isVerified() && isValidId(fileId) && isValidId(chunkId)
-          && (isOwner(existing().ownerId) || isAdmin());
+        allow delete: if isAdmin() && isValidId(fileId) && isValidId(chunkId);
       }
     }
   }

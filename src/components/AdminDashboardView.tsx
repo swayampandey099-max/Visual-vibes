@@ -550,12 +550,11 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Max single file ceiling (MB)
+                Platform metadata ceiling (MB)
               </label>
               <input
                 type="number"
                 min="1"
-                max="5120"
                 value={maxFileMbInput}
                 onChange={(e) => setMaxFileMbInput(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 dark:border-[#232D45] bg-white dark:bg-[#0B0E17] px-3 py-2 text-sm tabular-nums"

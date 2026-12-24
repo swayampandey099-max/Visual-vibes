@@ -59,6 +59,7 @@ import { useToast } from './ToastProvider';
 
 interface FeedViewProps {
   profile: UserProfile;
+  isAdmin: boolean;
   userFiles: MediaFileItem[];
   preselectedFileId?: string | null;
   onClearPreselectedFile?: () => void;
@@ -261,6 +262,7 @@ function ExploreGridTile({
 function FeedCard({
   post,
   currentUser,
+  isAdmin,
   engagement,
   isTheater = false,
   onToggleLike,
@@ -277,6 +279,7 @@ function FeedCard({
 }: {
   post: FeedPostItem;
   currentUser: UserProfile;
+  isAdmin: boolean;
   engagement: PostEngagementState;
   isTheater?: boolean;
   onToggleLike: (post: FeedPostItem) => void;
@@ -319,8 +322,7 @@ function FeedCard({
     };
   }, [post.id, post.fileId, streamTick]);
 
-  const isOwner = post.ownerId === currentUser.uid;
-  const canDelete = isOwner || currentUser.role === 'admin';
+  const canDelete = isAdmin;
 
   function handleDoubleTapLike() {
     setBurstKey((k) => k + 1);
@@ -615,6 +617,7 @@ function FeedCard({
 
 export function FeedView({
   profile,
+  isAdmin,
   userFiles,
   preselectedFileId,
   onClearPreselectedFile,
@@ -626,14 +629,14 @@ export function FeedView({
   const { notify } = useToast();
   const [posts, setPosts] = useState<FeedPostItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [layout, setLayout] = useState<'feed' | 'grid'>('feed');
+  const [layout, setLayout] = useState<'feed' | 'grid'>('grid');
   const [filterTab, setFilterTab] = useState<FeedFilterTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTag, setSelectedTag] = useState('');
   const [engagementMap, setEngagementMap] = useState<Record<string, PostEngagementState>>({});
   const [activePostModal, setActivePostModal] = useState<FeedPostItem | null>(null);
 
-  // Composer state
+  // Composer state (admin only)
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerMode, setComposerMode] = useState<'upload' | 'library'>('upload');
   const [selectedFileId, setSelectedFileId] = useState('');
@@ -641,6 +644,7 @@ export function FeedView({
   const [caption, setCaption] = useState('');
   const [tagsInput, setTagsInput] = useState('');
   const [publishing, setPublishing] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
   const readyFiles = userFiles.filter((f) => !f.isTrashed && f.status === 'ready');
 
@@ -683,14 +687,16 @@ export function FeedView({
 
   // Auto-open composer when navigated from MediaLibraryView "Publish to Feed"
   useEffect(() => {
-    if (preselectedFileId) {
+    if (preselectedFileId && isAdmin) {
       setComposerMode('library');
       setDirectFile(null);
       setSelectedFileId(preselectedFileId);
       setComposerOpen(true);
       onClearPreselectedFile?.();
+    } else if (preselectedFileId) {
+      onClearPreselectedFile?.();
     }
-  }, [preselectedFileId, onClearPreselectedFile]);
+  }, [preselectedFileId, isAdmin, onClearPreselectedFile]);
 
   // Close theater / composer modals with Escape key
   useEffect(() => {
@@ -845,7 +851,12 @@ export function FeedView({
 
   async function handlePublish(e: FormEvent) {
     e.preventDefault();
+    if (!isAdmin) {
+      notify('Admin access required', 'error', 'Only administrators can publish media to the gallery.');
+      return;
+    }
     setPublishing(true);
+    setUploadProgress(null);
     try {
       let targetFile: {
         id: string;
@@ -861,11 +872,18 @@ export function FeedView({
           setPublishing(false);
           return;
         }
+        setUploadProgress(2);
         const controller = new AbortController();
         const uploaded = await uploadFileChunked({
           file: directFile,
           signal: controller.signal,
-          onProgress: () => undefined,
+          onProgress: (bytesUploaded, status) => {
+            if (status === 'processing') {
+              setUploadProgress(99);
+            } else {
+              setUploadProgress(Math.min(98, Math.round((bytesUploaded / Math.max(1, directFile.size)) * 100)));
+            }
+          },
         });
         await saveUploadedMediaFile({
           fileId: uploaded.fileId,
@@ -947,13 +965,14 @@ export function FeedView({
       setDirectFile(null);
       setCaption('');
       setTagsInput('');
-      notify('Published to feed', 'success', 'Everyone can view your post right away.');
+      notify('Published to Gallery', 'success', 'Everyone can view your post right away.');
       await loadFeed();
       await onWorkspaceRefresh?.();
     } catch (err) {
       notify('Could not publish post', 'error', getReadableErrorMessage(err));
     } finally {
       setPublishing(false);
+      setUploadProgress(null);
     }
   }
 
@@ -972,10 +991,12 @@ export function FeedView({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Visual Feed
+            Gallery
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Explore and share photos, videos, audio, and PDFs with the community.
+            {isAdmin
+              ? 'Publish photos, videos, audio, and PDFs with unlimited size to the community gallery.'
+              : 'Browse photos, videos, audio, and PDFs published by the gallery admin.'}
           </p>
         </div>
 
@@ -983,20 +1004,8 @@ export function FeedView({
           <div className="flex items-center border border-slate-200 dark:border-[#232D45] rounded-lg overflow-hidden bg-white dark:bg-[#111624]">
             <button
               type="button"
-              onClick={() => setLayout('feed')}
-              aria-label="Feed view"
-              className={`p-2 ${
-                layout === 'feed'
-                  ? 'bg-slate-100 dark:bg-[#171E30] text-slate-900 dark:text-white'
-                  : 'text-slate-500'
-              }`}
-            >
-              <Rows3 className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
               onClick={() => setLayout('grid')}
-              aria-label="Explore grid view"
+              aria-label="Gallery grid view"
               className={`p-2 ${
                 layout === 'grid'
                   ? 'bg-slate-100 dark:bg-[#171E30] text-slate-900 dark:text-white'
@@ -1005,73 +1014,91 @@ export function FeedView({
             >
               <LayoutGrid className="h-4 w-4" />
             </button>
+            <button
+              type="button"
+              onClick={() => setLayout('feed')}
+              aria-label="Feed stream view"
+              className={`p-2 ${
+                layout === 'feed'
+                  ? 'bg-slate-100 dark:bg-[#171E30] text-slate-900 dark:text-white'
+                  : 'text-slate-500'
+              }`}
+            >
+              <Rows3 className="h-4 w-4" />
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setComposerMode('upload');
-              setDirectFile(null);
-              if (readyFiles.length > 0) setSelectedFileId(readyFiles[0].id);
-              setComposerOpen(true);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg transition-colors whitespace-nowrap"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Share to Feed</span>
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                setComposerMode('upload');
+                setDirectFile(null);
+                if (readyFiles.length > 0) setSelectedFileId(readyFiles[0].id);
+                setComposerOpen(true);
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg transition-colors whitespace-nowrap"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Post to Gallery</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Stories / Highlights Strip */}
-      <div className="vv-glass rounded-2xl px-4 py-3.5 flex items-center gap-4 overflow-x-auto">
-        <button
-          type="button"
-          onClick={() => {
-            setComposerMode('upload');
-            setDirectFile(null);
-            if (readyFiles.length > 0) setSelectedFileId(readyFiles[0].id);
-            setComposerOpen(true);
-          }}
-          className="flex flex-col items-center gap-1.5 shrink-0 group"
-        >
-          <div className="h-14 w-14 rounded-full border-2 border-dashed border-[#D96B0F] flex items-center justify-center bg-[#D96B0F]/5 group-hover:bg-[#D96B0F]/15 transition-colors">
-            <Plus className="h-5 w-5 text-[#D96B0F]" />
-          </div>
-          <span className="text-[11px] font-medium text-slate-700">
-            New Post
-          </span>
-        </button>
-
-        {posts.slice(0, 12).map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => setActivePostModal(p)}
-            className="flex flex-col items-center gap-1.5 shrink-0 w-16 group"
-          >
-            <div className="h-14 w-14 rounded-full p-[2px] bg-gradient-to-tr from-[#D96B0F] to-[#22D3EE]">
-              <div className="h-full w-full rounded-full bg-white dark:bg-[#0B0E17] flex items-center justify-center overflow-hidden">
-                {p.ownerPhotoURL ? (
-                  <img
-                    src={p.ownerPhotoURL}
-                    alt={p.ownerDisplayName}
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <span className="text-sm font-bold text-[#0891B2] dark:text-[#22D3EE]">
-                    {p.ownerDisplayName.charAt(0).toUpperCase()}
-                  </span>
-                )}
+      {/* Highlights Strip (shown when admin or when posts exist) */}
+      {(isAdmin || posts.length > 0) && (
+        <div className="vv-glass rounded-2xl px-4 py-3.5 flex items-center gap-4 overflow-x-auto">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                setComposerMode('upload');
+                setDirectFile(null);
+                if (readyFiles.length > 0) setSelectedFileId(readyFiles[0].id);
+                setComposerOpen(true);
+              }}
+              className="flex flex-col items-center gap-1.5 shrink-0 group"
+            >
+              <div className="h-14 w-14 rounded-full border-2 border-dashed border-[#D96B0F] flex items-center justify-center bg-[#D96B0F]/5 group-hover:bg-[#D96B0F]/15 transition-colors">
+                <Plus className="h-5 w-5 text-[#D96B0F]" />
               </div>
-            </div>
-            <span className="text-[11px] text-slate-600 dark:text-slate-400 truncate w-full text-center">
-              {p.ownerDisplayName.split(' ')[0]}
-            </span>
-          </button>
-        ))}
-      </div>
+              <span className="text-[11px] font-medium text-slate-700">
+                New Post
+              </span>
+            </button>
+          )}
+
+          {posts.slice(0, 12).map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setActivePostModal(p)}
+              className="flex flex-col items-center gap-1.5 shrink-0 w-16 group"
+            >
+              <div className="h-14 w-14 rounded-full p-[2px] bg-gradient-to-tr from-[#D96B0F] to-[#22D3EE]">
+                <div className="h-full w-full rounded-full bg-white dark:bg-[#0B0E17] flex items-center justify-center overflow-hidden">
+                  {p.ownerPhotoURL ? (
+                    <img
+                      src={p.ownerPhotoURL}
+                      alt={p.ownerDisplayName}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <span className="text-sm font-bold text-[#0891B2] dark:text-[#22D3EE]">
+                      {p.ownerDisplayName.charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <span className="text-[11px] text-slate-600 dark:text-slate-400 truncate w-full text-center">
+                {p.caption || p.fileName}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Category tabs & search */}
       {posts.length > 0 && (
@@ -1132,23 +1159,27 @@ export function FeedView({
         <div className="vv-glass rounded-2xl py-16 px-6 text-center">
           <Compass className="h-9 w-9 text-[#0891B2] dark:text-[#22D3EE] mx-auto mb-3" />
           <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            Be the first to share on Visual Feed
+            {isAdmin ? 'Share the first post in the Gallery' : 'No media in the gallery yet'}
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 mb-5 max-w-md mx-auto">
-            Publish photos, videos, audio clips, or PDFs directly from your library.
+            {isAdmin
+              ? 'Upload and publish photos, videos, audio clips, or PDFs with unlimited file size.'
+              : 'Everything the admin publishes will appear right here for viewing, bookmarking, and discussion.'}
           </p>
-          <button
-            type="button"
-            onClick={() => {
-              setComposerMode('upload');
-              setDirectFile(null);
-              if (readyFiles.length > 0) setSelectedFileId(readyFiles[0].id);
-              setComposerOpen(true);
-            }}
-            className="px-4 py-2 text-xs font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg"
-          >
-            Publish First Post
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                setComposerMode('upload');
+                setDirectFile(null);
+                if (readyFiles.length > 0) setSelectedFileId(readyFiles[0].id);
+                setComposerOpen(true);
+              }}
+              className="px-4 py-2 text-xs font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg"
+            >
+              Publish First Post
+            </button>
+          )}
         </div>
       ) : filteredPosts.length === 0 ? (
         <div className="vv-glass rounded-2xl py-14 px-6 text-center space-y-3">
@@ -1174,6 +1205,7 @@ export function FeedView({
               key={post.id}
               post={post}
               currentUser={profile}
+              isAdmin={isAdmin}
               engagement={getEngagement(post.id)}
               onToggleLike={handleToggleLike}
               onToggleSave={handleToggleSave}
@@ -1228,6 +1260,7 @@ export function FeedView({
             <FeedCard
               post={activePostModal}
               currentUser={profile}
+              isAdmin={isAdmin}
               engagement={getEngagement(activePostModal.id)}
               isTheater
               onToggleLike={handleToggleLike}
@@ -1251,8 +1284,8 @@ export function FeedView({
         </div>
       )}
 
-      {/* Publish to Feed Composer */}
-      {composerOpen && (
+      {/* Publish to Gallery Composer (Admin Only) */}
+      {composerOpen && isAdmin && (
         <div
           className="fixed inset-0 z-[85] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
@@ -1263,10 +1296,10 @@ export function FeedView({
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <h2 id="feed-composer-title" className="text-base font-semibold">
-                  Publish to Visual Feed
+                  Publish to Gallery
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Feed posts are always protected view-only (downloads disabled).
+                  Admin uploads have no size limit and appear view-only in the Gallery.
                 </p>
               </div>
               <button
@@ -1393,6 +1426,21 @@ export function FeedView({
                 />
               </div>
 
+              {publishing && uploadProgress !== null && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs text-slate-600 tabular-nums">
+                    <span>Uploading media...</span>
+                    <span>{uploadProgress}%</span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
+                    <div
+                      className="h-full bg-[#D96B0F] transition-all duration-200"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -1409,7 +1457,7 @@ export function FeedView({
                   }
                   className="px-4 py-2 text-xs font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg disabled:opacity-60"
                 >
-                  {publishing ? 'Publishing...' : 'Publish Protected Post'}
+                  {publishing ? 'Publishing...' : 'Publish to Gallery'}
                 </button>
               </div>
             </form>

@@ -81,59 +81,67 @@ export function CommandPalette({
     const q = query.trim().toLowerCase();
 
     const nav: CommandItem[] = [
-      { id: 'nav-overview', group: 'Navigation', label: 'Overview', meta: 'Dashboard', icon: LayoutDashboard, onRun: () => onNavigate('overview') },
-      { id: 'nav-feed', group: 'Navigation', label: 'Visual Feed', meta: 'Protected showcase', icon: Compass, onRun: () => onNavigate('feed') },
-      { id: 'nav-profile', group: 'Navigation', label: 'Profile', meta: 'Your posts & bio', icon: User, onRun: () => onNavigate('profile') },
-      { id: 'nav-messages', group: 'Navigation', label: 'Messages', meta: 'Direct messages & people', icon: MessageSquare, onRun: () => onNavigate('messages') },
-      { id: 'nav-files', group: 'Navigation', label: 'My Files', meta: 'Media library', icon: FolderOpen, onRun: () => onNavigate('files') },
-      { id: 'nav-recent', group: 'Navigation', label: 'Recent', meta: 'Recently opened', icon: Clock, onRun: () => onNavigate('recent') },
-      { id: 'nav-shared', group: 'Navigation', label: 'Shared', meta: 'Links & access', icon: Share2, onRun: () => onNavigate('shared') },
-      { id: 'nav-favourites', group: 'Navigation', label: 'Favourites', meta: 'Starred media', icon: Star, onRun: () => onNavigate('favourites') },
-      { id: 'nav-uploads', group: 'Navigation', label: 'Uploads', meta: 'Queue & history', icon: UploadCloud, onRun: () => onNavigate('uploads') },
-      { id: 'nav-trash', group: 'Navigation', label: 'Trash', meta: 'Deleted items', icon: Trash2, onRun: () => onNavigate('trash') },
+      { id: 'nav-feed', group: 'Navigation', label: 'Gallery', meta: 'Curated showcase', icon: Compass, onRun: () => onNavigate('feed') },
+      ...(isAdmin
+        ? [
+            { id: 'nav-overview', group: 'Navigation' as const, label: 'Overview', meta: 'Dashboard', icon: LayoutDashboard, onRun: () => onNavigate('overview') },
+            { id: 'nav-files', group: 'Navigation' as const, label: 'My Files', meta: 'Media library', icon: FolderOpen, onRun: () => onNavigate('files') },
+            { id: 'nav-recent', group: 'Navigation' as const, label: 'Recent', meta: 'Recently opened', icon: Clock, onRun: () => onNavigate('recent') },
+            { id: 'nav-shared', group: 'Navigation' as const, label: 'Shared', meta: 'Links & access', icon: Share2, onRun: () => onNavigate('shared') },
+            { id: 'nav-favourites', group: 'Navigation' as const, label: 'Favourites', meta: 'Starred media', icon: Star, onRun: () => onNavigate('favourites') },
+            { id: 'nav-uploads', group: 'Navigation' as const, label: 'Uploads', meta: 'Queue & history', icon: UploadCloud, onRun: () => onNavigate('uploads') },
+            { id: 'nav-trash', group: 'Navigation' as const, label: 'Trash', meta: 'Deleted items', icon: Trash2, onRun: () => onNavigate('trash') },
+            { id: 'nav-admin', group: 'Navigation' as const, label: 'Admin Console', meta: 'Platform controls', icon: Shield, onRun: () => onNavigate('admin') },
+          ]
+        : []),
+      { id: 'nav-profile', group: 'Navigation', label: 'Profile', meta: isAdmin ? 'Your posts & bio' : 'Saved bookmarks & bio', icon: User, onRun: () => onNavigate('profile') },
+      { id: 'nav-messages', group: 'Navigation', label: 'Messages', meta: 'Direct messages', icon: MessageSquare, onRun: () => onNavigate('messages') },
       { id: 'nav-settings', group: 'Navigation', label: 'Settings', meta: 'Account & security', icon: Settings, onRun: () => onNavigate('settings') },
       { id: 'nav-help', group: 'Navigation', label: 'Help & Support', meta: 'Guides & FAQ', icon: HelpCircle, onRun: () => onNavigate('help') },
-      ...(isAdmin
-        ? [{ id: 'nav-admin', group: 'Navigation' as const, label: 'Admin Console', meta: 'Platform controls', icon: Shield, onRun: () => onNavigate('admin') }]
-        : []),
     ];
 
-    const actions: CommandItem[] = [
-      { id: 'act-upload', group: 'Actions', label: 'Upload media files', meta: 'Open upload manager', icon: UploadCloud, onRun: onStartUpload },
-      { id: 'act-folder', group: 'Actions', label: 'Create new folder', meta: 'Organize library', icon: FolderPlus, onRun: onPromptCreateFolder },
-    ];
+    const actions: CommandItem[] = isAdmin
+      ? [
+          { id: 'act-upload', group: 'Actions', label: 'Upload media files', meta: 'Open upload manager', icon: UploadCloud, onRun: onStartUpload },
+          { id: 'act-folder', group: 'Actions', label: 'Create new folder', meta: 'Organize library', icon: FolderPlus, onRun: onPromptCreateFolder },
+        ]
+      : [];
 
-    const folderItems: CommandItem[] = folders
-      .filter((f) => !f.isTrashed)
-      .filter((f) => !q || f.name.toLowerCase().includes(q))
-      .slice(0, q ? 8 : 4)
-      .map((f) => ({
-        id: `fld-${f.id}`,
-        group: 'Folders',
-        label: f.name,
-        meta: 'Folder',
-        icon: Folder,
-        onRun: () => onOpenFolder(f.id),
-      }));
+    const folderItems: CommandItem[] = isAdmin
+      ? folders
+          .filter((f) => !f.isTrashed)
+          .filter((f) => !q || f.name.toLowerCase().includes(q))
+          .slice(0, q ? 8 : 4)
+          .map((f) => ({
+            id: `fld-${f.id}`,
+            group: 'Folders',
+            label: f.name,
+            meta: 'Folder',
+            icon: Folder,
+            onRun: () => onOpenFolder(f.id),
+          }))
+      : [];
 
-    const fileItems: CommandItem[] = files
-      .filter((f) => !f.isTrashed)
-      .filter(
-        (f) =>
-          !q ||
-          f.name.toLowerCase().includes(q) ||
-          f.extension.toLowerCase().includes(q) ||
-          f.mediaType.toLowerCase().includes(q)
-      )
-      .slice(0, q ? 12 : 6)
-      .map((f) => ({
-        id: `fil-${f.id}`,
-        group: 'Files',
-        label: f.name,
-        meta: `${f.mediaType.toUpperCase()} · ${formatBytes(f.sizeBytes)}`,
-        icon: getMediaIcon(f.mediaType),
-        onRun: () => onPreviewFile(f),
-      }));
+    const fileItems: CommandItem[] = isAdmin
+      ? files
+          .filter((f) => !f.isTrashed)
+          .filter(
+            (f) =>
+              !q ||
+              f.name.toLowerCase().includes(q) ||
+              f.extension.toLowerCase().includes(q) ||
+              f.mediaType.toLowerCase().includes(q)
+          )
+          .slice(0, q ? 12 : 6)
+          .map((f) => ({
+            id: `fil-${f.id}`,
+            group: 'Files',
+            label: f.name,
+            meta: `${f.mediaType.toUpperCase()} · ${formatBytes(f.sizeBytes)}`,
+            icon: getMediaIcon(f.mediaType),
+            onRun: () => onPreviewFile(f),
+          }))
+      : [];
 
     const filteredNav = q ? nav.filter((n) => n.label.toLowerCase().includes(q) || (n.meta || '').toLowerCase().includes(q)) : nav;
     const filteredAct = q ? actions.filter((a) => a.label.toLowerCase().includes(q) || (a.meta || '').toLowerCase().includes(q)) : actions;

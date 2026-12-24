@@ -53,23 +53,23 @@ export function HelpSupportView({ profile }: HelpSupportViewProps) {
         <section className="vv-glass rounded-2xl p-6">
           <div className="flex items-center gap-2 mb-3">
             <HelpCircle className="h-4 w-4 text-[#0891B2] dark:text-[#22D3EE]" />
-            <h2 className="text-sm font-semibold">Allowed upload formats</h2>
+            <h2 className="text-sm font-semibold">Supported gallery formats</h2>
           </div>
           <div className="flex flex-wrap gap-2 text-xs text-slate-700 dark:text-slate-300">
             {ALLOWED_FORMATS.map((fmt) => fmt.label).join(' · ')}
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-3 leading-relaxed">
-            Upload images up to 500 MB, videos up to 5 GB, and audio or PDF documents up to 100 MB.
+            Gallery media is curated by the platform administrator with no file size limit across photos, videos, audio, and PDFs.
           </p>
         </section>
 
         <section className="vv-glass rounded-2xl p-6">
           <div className="flex items-center gap-2 mb-3">
             <ShieldCheck className="h-4 w-4 text-[#D96B0F] dark:text-[#F59E0B]" />
-            <h2 className="text-sm font-semibold">Privacy &amp; sharing</h2>
+            <h2 className="text-sm font-semibold">How the gallery works</h2>
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-            Your files stay private until you share them. Turn off a link or remove access anytime to stop viewing immediately.
+            Sign in once to stay signed in, browse everything posted by the admin in high quality, bookmark favourites to your profile, and join discussions in comments or messages.
           </p>
         </section>
       </div>

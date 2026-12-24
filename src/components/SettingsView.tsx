@@ -18,6 +18,7 @@ import { useToast } from './ToastProvider';
 
 interface SettingsViewProps {
   profile: UserProfile;
+  isAdmin?: boolean;
   usedBytes: number;
   sessions: UserSessionItem[];
   currentSessionId: string | null;
@@ -27,6 +28,7 @@ interface SettingsViewProps {
 
 export function SettingsView({
   profile,
+  isAdmin = false,
   usedBytes,
   sessions,
   currentSessionId,
@@ -50,10 +52,7 @@ export function SettingsView({
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
 
-  const usagePct = Math.min(
-    100,
-    Math.round((usedBytes / Math.max(1, profile.storageQuotaBytes)) * 100)
-  );
+  const isAdminAccount = isAdmin || profile.role === 'admin';
 
   async function handleSaveProfile(e: FormEvent) {
     e.preventDefault();
@@ -106,7 +105,9 @@ export function SettingsView({
           Settings
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-          Manage your profile, preferences, security controls, active sessions, and storage quota.
+          {isAdminAccount
+            ? 'Manage your profile, preferences, security controls, active sessions, and admin gallery settings.'
+            : 'Manage your profile, notification preferences, security controls, and active sessions.'}
         </p>
       </div>
 
@@ -216,18 +217,23 @@ export function SettingsView({
         </div>
       </form>
 
-      {/* Storage Usage */}
+      {/* Storage / Gallery Access */}
       <section className="rounded-xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] p-6">
-        <h2 className="text-sm font-semibold mb-1">Storage usage</h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mb-3">
-          {formatBytes(usedBytes)} used of {formatBytes(profile.storageQuotaBytes)} ({usagePct}%)
-        </p>
-        <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-[#171E30] overflow-hidden">
-          <div
-            className={`h-full ${usagePct > 85 ? 'bg-rose-500' : 'bg-[#0891B2] dark:bg-[#22D3EE]'}`}
-            style={{ width: `${Math.max(usagePct, usedBytes > 0 ? 2 : 0)}%` }}
-          />
-        </div>
+        {isAdminAccount ? (
+          <>
+            <h2 className="text-sm font-semibold mb-1">Admin gallery storage</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              Unlimited · {formatBytes(usedBytes)} uploaded across your media library
+            </p>
+          </>
+        ) : (
+          <>
+            <h2 className="text-sm font-semibold mb-1">Gallery access</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Your account stays signed in for browsing the admin-curated gallery, bookmarking posts, commenting, and direct messaging.
+            </p>
+          </>
+        )}
       </section>
 
       {/* Active Sessions */}

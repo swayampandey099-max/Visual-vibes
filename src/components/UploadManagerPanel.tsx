@@ -15,9 +15,7 @@ import {
   ACCEPT_ATTRIBUTE,
   UPLOAD_LIMITS_SUMMARY,
   formatBytes,
-  getCategoryLimitLabel,
   getFormatByExtension,
-  getMaxFileSizeBytes,
 } from '../shared/mediaConfig';
 import type { ActiveUploadTask, FolderItem, UploadJobItem } from '../types/models';
 
@@ -44,9 +42,7 @@ export function UploadManagerPanel({
   folders,
   selectedFolderId,
   onSelectFolderId,
-  quotaBytes,
   usedBytes,
-  maxFileSizeBytes,
   onEnqueueFiles,
   onPauseTask,
   onResumeTask,
@@ -85,13 +81,6 @@ export function UploadManagerPanel({
         rejected.push(`${file.name} (empty file)`);
         continue;
       }
-      const categoryLimit = getMaxFileSizeBytes(fmt.category);
-      if (file.size > categoryLimit) {
-        rejected.push(
-          `${file.name} (${getCategoryLimitLabel(fmt.category)} max is ${formatBytes(categoryLimit)})`
-        );
-        continue;
-      }
       accepted.push(file);
     }
 
@@ -109,7 +98,6 @@ export function UploadManagerPanel({
     validateAndSend(e.dataTransfer.files);
   }
 
-  const remainingBytes = Math.max(0, quotaBytes - usedBytes);
   const hasFinished = tasks.some((t) => t.status === 'ready' || t.status === 'failed' || t.status === 'quarantined');
   const totalQueueBytes = tasks.reduce((sum, t) => sum + t.sizeBytes, 0);
   const uploadedQueueBytes = tasks.reduce(
@@ -127,7 +115,7 @@ export function UploadManagerPanel({
             Upload Manager
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 tabular-nums">
-            {formatBytes(remainingBytes)} available
+            Unlimited admin storage · {formatBytes(usedBytes)} uploaded
           </p>
         </div>
         <div className="flex items-center gap-3">

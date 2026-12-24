@@ -54,17 +54,17 @@ export function canAccessMediaObject(
 }
 
 export function canMutateMediaObject(
-  record: ServerMediaRecord,
+  _record: ServerMediaRecord,
   user: VerifiedUser
 ): boolean {
-  return record.ownerUid === user.uid || user.isAdmin;
+  return user.isAdmin;
 }
 
 export function canMutateFeedPost(
-  post: ServerFeedPost,
+  _post: ServerFeedPost,
   user: VerifiedUser
 ): boolean {
-  return post.ownerUid === user.uid || user.isAdmin;
+  return user.isAdmin;
 }
 
 export function isShareLinkActive(

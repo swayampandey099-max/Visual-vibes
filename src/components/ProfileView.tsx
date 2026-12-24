@@ -12,6 +12,7 @@ import {
   FolderOpen,
   Heart,
   LayoutGrid,
+  Mail,
   Maximize2,
   MessageCircle,
   Play,
@@ -64,9 +65,11 @@ import { useToast } from './ToastProvider';
 
 interface ProfileViewProps {
   viewerProfile: UserProfile;
+  isAdmin: boolean;
   targetCreator?: PublicProfileItem | null;
   userFiles: MediaFileItem[];
   onBackToOwnProfile?: () => void;
+  onOpenGallery?: () => void;
   onOpenSettings?: () => void;
   onOpenLibrary?: () => void;
   onMessageCreator?: (creator: PublicProfileItem) => void;
@@ -268,6 +271,7 @@ function ProfileGridTile({
 function ProfilePostCard({
   post,
   viewer,
+  isAdmin,
   engagement,
   isTheater = false,
   onToggleLike,
@@ -280,6 +284,7 @@ function ProfilePostCard({
 }: {
   post: FeedPostItem;
   viewer: UserProfile;
+  isAdmin: boolean;
   engagement: PostEngagement;
   isTheater?: boolean;
   onToggleLike: (post: FeedPostItem) => void;
@@ -317,7 +322,7 @@ function ProfilePostCard({
     };
   }, [post.id, post.fileId, streamTick]);
 
-  const canDelete = post.ownerId === viewer.uid || viewer.role === 'admin';
+  const canDelete = isAdmin;
 
   async function submitComment(e: FormEvent) {
     e.preventDefault();
@@ -524,9 +529,11 @@ function ProfilePostCard({
 
 export function ProfileView({
   viewerProfile,
+  isAdmin,
   targetCreator,
   userFiles,
   onBackToOwnProfile,
+  onOpenGallery,
   onOpenSettings,
   onOpenLibrary,
   onMessageCreator,
@@ -545,7 +552,7 @@ export function ProfileView({
   const [allPosts, setAllPosts] = useState<FeedPostItem[]>([]);
   const [engagementMap, setEngagementMap] = useState<Record<string, PostEngagement>>({});
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<ProfileTab>('all');
+  const [tab, setTab] = useState<ProfileTab>(isOwnProfile && !isAdmin ? 'saved' : 'all');
   const [layout, setLayout] = useState<'grid' | 'list'>('grid');
   const [activePostModal, setActivePostModal] = useState<FeedPostItem | null>(null);
 
@@ -555,7 +562,7 @@ export function ProfileView({
   const [editHandle, setEditHandle] = useState(viewerProfile.handle || '');
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Quick post composer state (for own profile)
+  // Quick post composer state (admin only)
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerMode, setComposerMode] = useState<'upload' | 'library'>('upload');
   const [directFile, setDirectFile] = useState<File | null>(null);
@@ -563,6 +570,7 @@ export function ProfileView({
   const [caption, setCaption] = useState('');
   const [tagsInput, setTagsInput] = useState('');
   const [publishing, setPublishing] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
   const readyFiles = userFiles.filter((f) => !f.isTrashed && f.status === 'ready');
 
@@ -579,8 +587,8 @@ export function ProfileView({
     } else if (targetCreator) {
       setCreatorMeta(targetCreator);
     }
-    setTab('all');
-  }, [isOwnProfile, viewerProfile, targetCreator]);
+    setTab(isOwnProfile && !isAdmin ? 'saved' : 'all');
+  }, [isOwnProfile, isAdmin, viewerProfile, targetCreator]);
 
   const loadProfileFeed = useCallback(async () => {
     setLoading(true);
@@ -700,7 +708,12 @@ export function ProfileView({
 
   async function handlePublishFromProfile(e: FormEvent) {
     e.preventDefault();
+    if (!isAdmin) {
+      notify('Admin access required', 'error', 'Only administrators can publish media.');
+      return;
+    }
     setPublishing(true);
+    setUploadProgress(null);
     try {
       let targetFile: {
         id: string;
@@ -716,11 +729,18 @@ export function ProfileView({
           setPublishing(false);
           return;
         }
+        setUploadProgress(2);
         const controller = new AbortController();
         const uploaded = await uploadFileChunked({
           file: directFile,
           signal: controller.signal,
-          onProgress: () => undefined,
+          onProgress: (bytesUploaded, status) => {
+            if (status === 'processing') {
+              setUploadProgress(99);
+            } else {
+              setUploadProgress(Math.min(98, Math.round((bytesUploaded / Math.max(1, directFile.size)) * 100)));
+            }
+          },
         });
         await saveUploadedMediaFile({
           fileId: uploaded.fileId,
@@ -802,13 +822,14 @@ export function ProfileView({
       setSelectedFileId('');
       setCaption('');
       setTagsInput('');
-      notify('Post published', 'success', 'Your post is now live on your profile and Visual Feed.');
+      notify('Post published', 'success', 'Your post is now live in the Gallery.');
       await loadProfileFeed();
       await onWorkspaceRefresh?.();
     } catch (err) {
       notify('Could not publish post', 'error', getReadableErrorMessage(err));
     } finally {
       setPublishing(false);
+      setUploadProgress(null);
     }
   }
 
@@ -900,14 +921,17 @@ export function ProfileView({
     }
   }
 
-  const tabs: { id: ProfileTab; label: string }[] = [
-    { id: 'all', label: `All (${creatorPosts.length})` },
-    { id: 'image', label: `Photos (${stats.photoCount})` },
-    { id: 'video', label: `Videos (${stats.videoCount})` },
-    { id: 'audio', label: 'Audio' },
-    { id: 'pdf', label: 'Docs' },
-    ...(isOwnProfile ? [{ id: 'saved' as ProfileTab, label: `Saved (${savedPosts.length})` }] : []),
-  ];
+  const tabs: { id: ProfileTab; label: string }[] =
+    isOwnProfile && !isAdmin
+      ? [{ id: 'saved', label: `Saved (${savedPosts.length})` }]
+      : [
+          { id: 'all', label: `All (${creatorPosts.length})` },
+          { id: 'image', label: `Photos (${stats.photoCount})` },
+          { id: 'video', label: `Videos (${stats.videoCount})` },
+          { id: 'audio', label: 'Audio' },
+          { id: 'pdf', label: 'Docs' },
+          ...(isOwnProfile ? [{ id: 'saved' as ProfileTab, label: `Saved (${savedPosts.length})` }] : []),
+        ];
 
   return (
     <div className="space-y-6">
@@ -920,6 +944,29 @@ export function ProfileView({
           <ArrowLeft className="h-4 w-4" />
           <span>Back to my profile</span>
         </button>
+      )}
+
+      {/* Verification request banner for non-admins */}
+      {isOwnProfile && !isAdmin && (
+        <div className="mb-6 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="p-2 rounded-xl bg-amber-100 text-amber-700 shrink-0 mt-0.5">
+              <Mail className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold">Request Admin Verification & Posting Access</h2>
+              <p className="text-xs text-amber-700 mt-0.5 leading-relaxed">
+                Currently, posting media is managed by platform admins (forgiveme0999@gmail.com, swayampandey099@gmail.com). Send an email to request verification and get publishing access!
+              </p>
+            </div>
+          </div>
+          <a
+            href="mailto:forgiveme0999@gmail.com,swayampandey099@gmail.com?subject=Verification%20Request%20-%20Visual%20Vibes&body=Hi%20Admins,%20Please%20verify%20my%20account%20(Email:%20%5BYour%20Email%5D)%20to%20grant%20me%20posting%20access."
+            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shrink-0 transition-colors shadow-sm"
+          >
+            Send Verification Email
+          </a>
+        </div>
       )}
 
       {/* Profile Header */}
@@ -956,45 +1003,56 @@ export function ProfileView({
                 <p className="text-xs text-slate-500 truncate">{viewerProfile.email}</p>
               )}
 
-              <div className="flex items-center flex-wrap gap-5 pt-2 text-xs text-slate-600 tabular-nums">
-                <span>
-                  <strong className="text-sm font-bold text-slate-900 mr-1">{stats.totalPosts}</strong>
-                  {stats.totalPosts === 1 ? 'post' : 'posts'}
-                </span>
-                <span>
-                  <strong className="text-sm font-bold text-slate-900 mr-1">{stats.totalLikes}</strong>
-                  {stats.totalLikes === 1 ? 'like' : 'likes'}
-                </span>
-                <span>
-                  <strong className="text-sm font-bold text-slate-900 mr-1">{stats.totalComments}</strong>
-                  {stats.totalComments === 1 ? 'comment' : 'comments'}
-                </span>
-                {isOwnProfile && (
+              {(!isOwnProfile || isAdmin) ? (
+                <div className="flex items-center flex-wrap gap-5 pt-2 text-xs text-slate-600 tabular-nums">
                   <span>
-                    <strong className="text-sm font-bold text-slate-900 mr-1">{readyFiles.length}</strong>
-                    library files
+                    <strong className="text-sm font-bold text-slate-900 mr-1">{stats.totalPosts}</strong>
+                    {stats.totalPosts === 1 ? 'post' : 'posts'}
                   </span>
-                )}
-              </div>
+                  <span>
+                    <strong className="text-sm font-bold text-slate-900 mr-1">{stats.totalLikes}</strong>
+                    {stats.totalLikes === 1 ? 'like' : 'likes'}
+                  </span>
+                  <span>
+                    <strong className="text-sm font-bold text-slate-900 mr-1">{stats.totalComments}</strong>
+                    {stats.totalComments === 1 ? 'comment' : 'comments'}
+                  </span>
+                  {isOwnProfile && isAdmin && (
+                    <span>
+                      <strong className="text-sm font-bold text-slate-900 mr-1">{readyFiles.length}</strong>
+                      library files
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <div className="flex items-center flex-wrap gap-5 pt-2 text-xs text-slate-600 tabular-nums">
+                  <span>
+                    <strong className="text-sm font-bold text-slate-900 mr-1">{savedPosts.length}</strong>
+                    saved in gallery
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {isOwnProfile ? (
               <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setComposerMode('upload');
-                    setDirectFile(null);
-                    if (readyFiles.length > 0) setSelectedFileId(readyFiles[0].id);
-                    setComposerOpen(true);
-                  }}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg transition-colors"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>New Post</span>
-                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setComposerMode('upload');
+                      setDirectFile(null);
+                      if (readyFiles.length > 0) setSelectedFileId(readyFiles[0].id);
+                      setComposerOpen(true);
+                    }}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg transition-colors"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>New Post</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setEditing((v) => !v)}
@@ -1003,7 +1061,7 @@ export function ProfileView({
                   <Edit3 className="h-3.5 w-3.5" />
                   <span>Edit Profile</span>
                 </button>
-                {onOpenLibrary && (
+                {isAdmin && onOpenLibrary && (
                   <button
                     type="button"
                     onClick={onOpenLibrary}
@@ -1149,12 +1207,21 @@ export function ProfileView({
           </p>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
             {tab === 'saved'
-              ? 'Bookmark posts on Visual Feed to collect them here.'
-              : isOwnProfile
-              ? 'Upload a photo, video, audio clip, or PDF and publish it so everyone can see it on your profile.'
+              ? 'Bookmark posts in the Gallery to collect them here.'
+              : isOwnProfile && isAdmin
+              ? 'Upload a photo, video, audio clip, or PDF and publish it so everyone can view it in the Gallery.'
               : 'Check back later for new uploads.'}
           </p>
-          {isOwnProfile && tab !== 'saved' && (
+          {tab === 'saved' && onOpenGallery && (
+            <button
+              type="button"
+              onClick={onOpenGallery}
+              className="mt-2 inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0891B2] hover:bg-[#0E7490] rounded-lg"
+            >
+              <span>Browse Gallery</span>
+            </button>
+          )}
+          {isOwnProfile && isAdmin && tab !== 'saved' && (
             <button
               type="button"
               onClick={() => {
@@ -1187,6 +1254,7 @@ export function ProfileView({
               key={post.id}
               post={post}
               viewer={viewerProfile}
+              isAdmin={isAdmin}
               engagement={getEngagement(post.id)}
               onToggleLike={handleToggleLike}
               onToggleSave={handleToggleSave}
@@ -1226,6 +1294,7 @@ export function ProfileView({
             <ProfilePostCard
               post={activePostModal}
               viewer={viewerProfile}
+              isAdmin={isAdmin}
               engagement={getEngagement(activePostModal.id)}
               isTheater
               onToggleLike={handleToggleLike}
@@ -1239,8 +1308,8 @@ export function ProfileView({
         </div>
       )}
 
-      {/* New Post Composer Modal */}
-      {composerOpen && isOwnProfile && (
+      {/* New Post Composer Modal (Admin Only) */}
+      {composerOpen && isOwnProfile && isAdmin && (
         <div
           className="fixed inset-0 z-[85] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
@@ -1376,6 +1445,21 @@ export function ProfileView({
                   className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0891B2]"
                 />
               </div>
+
+              {publishing && uploadProgress !== null && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs text-slate-600 tabular-nums">
+                    <span>Uploading media...</span>
+                    <span>{uploadProgress}%</span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
+                    <div
+                      className="h-full bg-[#D96B0F] transition-all duration-200"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
 
               <div className="flex justify-end gap-2 pt-2">
                 <button

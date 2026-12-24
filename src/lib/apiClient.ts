@@ -671,7 +671,7 @@ export async function publishToServerFeed(postId: string, fileId: string): Promi
     });
     if (!synced) {
       throw new Error(
-        'This file is too large for browser-only cloud sharing (max 14 MB for video/audio/PDF without the media server). Please upload a smaller clip or image.'
+        'Larger video, audio, or PDF files require the live Workspace server URL to stream without size limits.'
       );
     }
     return;
@@ -698,9 +698,9 @@ export async function publishToServerFeed(postId: string, fileId: string): Promi
     }
   }
 
-  await readApiJson(res, 'Could not publish media to feed.');
+  await readApiJson(res, 'Could not publish media to gallery.');
 
-  // Also ensure cloud copy exists so viewers on static shared previews can see posts seamlessly
+  // Also ensure cloud copy exists so viewers on static shared previews can see smaller posts seamlessly
   if (ownerUid) {
     const localObj = await getLocalObjectByFileId(fileId);
     if (localObj) {
@@ -716,7 +716,7 @@ export async function publishToServerFeed(postId: string, fileId: string): Promi
         const alreadyCloud = await ensureFeedMediaInCloud({ fileId, ownerId: ownerUid });
         if (alreadyCloud) return;
         const signed = await requestSignedMediaUrl(fileId, false, false).catch(() => null);
-        if (!signed || signed.sizeBytes > 14 * 1024 * 1024) return;
+        if (!signed || signed.sizeBytes > 44 * 1024 * 1024) return;
         const blobRes = await fetch(signed.url, { credentials: 'same-origin' });
         if (!blobRes.ok) return;
         const blob = await blobRes.blob();
