@@ -26,15 +26,17 @@ export function AuthView({ initialMode = 'signin', onBack, onSuccess }: AuthView
       const code = (err as { code?: string })?.code || '';
       if (
         code === 'auth/popup-blocked' ||
-        code === 'auth/operation-not-supported-in-this-environment'
+        code === 'auth/operation-not-supported-in-this-environment' ||
+        code === 'auth/internal-error' ||
+        code === 'auth/cancelled-popup-request'
       ) {
         try {
           await signInWithRedirect(auth, googleProvider);
           return;
         } catch {
-          setError('Sign-in was blocked by your browser. Please allow popups and try again.');
+          setError('Sign-in was blocked or encountered an internal error. Please try again.');
         }
-      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      } else if (code === 'auth/popup-closed-by-user') {
         setError('Sign-in window was closed before completing authentication.');
       } else if (code === 'auth/unauthorized-domain') {
         const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
@@ -70,21 +72,21 @@ export function AuthView({ initialMode = 'signin', onBack, onSuccess }: AuthView
       </header>
 
       <main className="flex-1 flex items-center justify-center p-6">
-        <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#111624] border border-slate-200 dark:border-[#232D45] p-8 shadow-sm">
+        <div className="w-full max-w-md rounded-3xl clay-card border border-white/70 p-8 shadow-2xl clean-fade-in">
           <div className="flex justify-center mb-6">
             <BrandLogo size="lg" showWordmark={false} />
           </div>
 
-          <h1 className="text-2xl font-bold text-center text-slate-900 dark:text-slate-50 tracking-tight">
+          <h1 className="text-2xl font-bold text-center text-slate-900 tracking-tight">
             {mode === 'signin' && 'Sign in to VISUAL VIBES'}
             {mode === 'register' && 'Create your account'}
             {mode === 'forgot' && 'Password recovery'}
           </h1>
-          <p className="text-sm text-center text-slate-600 dark:text-slate-400 mt-2 mb-6">
+          <p className="text-sm text-center text-slate-600 mt-2 mb-6 font-medium">
             Access your private multimedia library and verified shared spaces.
           </p>
 
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#171E30] mb-6">
+          <div className="flex items-center gap-1.5 p-1.5 rounded-2xl clay-island border border-white/60 mb-6">
             {(['signin', 'register', 'forgot'] as const).map((tab) => (
               <button
                 key={tab}
@@ -93,10 +95,10 @@ export function AuthView({ initialMode = 'signin', onBack, onSuccess }: AuthView
                   setMode(tab);
                   setError('');
                 }}
-                className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                className={`flex-1 py-1.5 text-xs font-semibold rounded-xl transition-all whitespace-nowrap cursor-pointer ${
                   mode === tab
-                    ? 'bg-white dark:bg-[#0B0E17] text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    ? 'clay-btn clay-btn-amber'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
                 }`}
               >
                 {tab === 'signin' ? 'Sign In' : tab === 'register' ? 'Register' : 'Recovery'}
@@ -105,7 +107,7 @@ export function AuthView({ initialMode = 'signin', onBack, onSuccess }: AuthView
           </div>
 
           {error && (
-            <div className="mb-5 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-xs text-rose-700 dark:text-rose-300">
+            <div className="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 font-medium">
               {error}
             </div>
           )}
@@ -114,7 +116,7 @@ export function AuthView({ initialMode = 'signin', onBack, onSuccess }: AuthView
             type="button"
             onClick={handleGoogleAuth}
             disabled={loading}
-            className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] transition-colors disabled:opacity-60"
+            className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-2xl text-sm font-bold text-white clay-btn clay-btn-amber transition-all disabled:opacity-60 cursor-pointer shadow-md"
           >
             <svg className="h-4 w-4 bg-white rounded-full p-0.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
               <path

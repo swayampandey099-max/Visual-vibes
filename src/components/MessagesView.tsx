@@ -277,7 +277,7 @@ export function MessagesView({
 
   return (
     <div
-      className={`vv-glass rounded-2xl overflow-hidden flex ${
+      className={`clay-card rounded-3xl overflow-hidden flex border border-white/70 shadow-2xl ${
         selectedRecipient
           ? 'h-[calc(100dvh-5.5rem)] lg:h-[calc(100vh-8rem)]'
           : 'h-[calc(100dvh-9.5rem)] lg:h-[calc(100vh-8rem)]'
@@ -329,20 +329,20 @@ export function MessagesView({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#F6F7F9] dark:bg-[#0B0E17]">
+          <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl clay-island border border-white/60">
             <button
               type="button"
               onClick={() => setSidebarTab('chats')}
-              className={`py-2 text-xs font-medium rounded-md transition-colors flex items-center justify-center gap-1.5 ${
+              className={`py-2 text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-1.5 ${
                 sidebarTab === 'chats'
-                  ? 'bg-white dark:bg-[#171E30] text-[#14171F] dark:text-[#EDF0F5] shadow-xs'
-                  : 'text-slate-500 dark:text-slate-400'
+                  ? 'clay-btn-surface text-[#0891B2] shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               <MessageCircle className="h-3.5 w-3.5" />
               <span>Chats</span>
               {totalUnread > 0 && (
-                <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-[#D96B0F] text-white tabular-nums">
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#D96B0F] text-white tabular-nums shadow-xs">
                   {totalUnread}
                 </span>
               )}
@@ -350,10 +350,10 @@ export function MessagesView({
             <button
               type="button"
               onClick={() => setSidebarTab('people')}
-              className={`py-2 text-xs font-medium rounded-md transition-colors flex items-center justify-center gap-1.5 ${
+              className={`py-2 text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-1.5 ${
                 sidebarTab === 'people'
-                  ? 'bg-white dark:bg-[#171E30] text-[#14171F] dark:text-[#EDF0F5] shadow-xs'
-                  : 'text-slate-500 dark:text-slate-400'
+                  ? 'clay-btn-surface text-[#0891B2] shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               <Users className="h-3.5 w-3.5" />
@@ -616,7 +616,7 @@ export function MessagesView({
                 type="submit"
                 disabled={!draft.trim() || sending}
                 aria-label="Send message"
-                className="h-11 w-11 shrink-0 rounded-xl bg-[#D96B0F] hover:bg-[#BE5B09] disabled:opacity-45 text-white flex items-center justify-center transition-colors"
+                className="clay-btn clay-btn-amber h-11 w-11 shrink-0 rounded-2xl disabled:opacity-45 text-white flex items-center justify-center transition-all cursor-pointer shadow-md"
               >
                 <Send className="h-4 w-4" />
               </button>

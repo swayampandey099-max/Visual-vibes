@@ -110,6 +110,18 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
     }
   }
 
+  async function handleToggleCanPost(user: UserProfile) {
+    const nextCanPost = !user.canPost;
+    try {
+      await adminUpdateUser(user.uid, { canPost: nextCanPost });
+      notify(`Posting access ${nextCanPost ? 'granted (Approved)' : 'revoked'}`, 'success', user.email);
+      await loadAll();
+    } catch {
+      notify('Could not update posting access', 'error');
+    }
+  }
+
+
   function openQuotaModal(user: UserProfile) {
     setQuotaModalUser(user);
     setQuotaModalValue(String(Math.max(0.5, Math.round((user.storageQuotaBytes / 1024 ** 3) * 10) / 10)));
@@ -237,23 +249,23 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
         <button
           type="button"
           onClick={() => void loadAll()}
-          className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium border border-slate-300 dark:border-[#232D45] rounded-lg hover:bg-slate-100 dark:hover:bg-[#171E30] self-start sm:self-auto"
+          className="clay-btn clay-btn-surface inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 rounded-xl cursor-pointer self-start sm:self-auto"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh</span>
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#171E30] w-fit">
+      <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl clay-island border border-white/60 w-fit">
         {(['overview', 'users', 'reports', 'audit', 'backups', 'settings'] as const).map((t) => (
           <button
             key={t}
             type="button"
             onClick={() => setTab(t)}
-            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl transition-all whitespace-nowrap cursor-pointer ${
               tab === t
-                ? 'bg-white dark:bg-[#0B0E17] text-slate-900 dark:text-slate-100 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400'
+                ? 'clay-btn clay-btn-amber'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
             }`}
           >
             {t === 'reports' ? `Reports (${openReportsCount})` : t.charAt(0).toUpperCase() + t.slice(1)}
@@ -279,17 +291,17 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
             ].map((stat) => (
               <div
                 key={stat.label}
-                className="rounded-xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] p-5"
+                className="clay-card rounded-2xl border border-white/60 p-5 shadow-md"
               >
-                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{stat.label}</p>
-                <p className="text-2xl font-bold mt-2 tabular-nums">{stat.value}</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 tabular-nums">{stat.sub}</p>
+                <p className="text-xs font-semibold text-slate-500">{stat.label}</p>
+                <p className="text-2xl font-bold mt-2 tabular-nums text-slate-900">{stat.value}</p>
+                <p className="text-xs text-slate-500 mt-1 tabular-nums font-medium">{stat.sub}</p>
               </div>
             ))}
           </div>
 
-          <section className="rounded-xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] p-6">
-            <h2 className="text-sm font-semibold mb-4">Recent server security events</h2>
+          <section className="clay-card rounded-3xl border border-white/60 p-6 shadow-lg">
+            <h2 className="text-sm font-bold text-slate-900 mb-4">Recent server security events</h2>
             {!serverMetrics || serverMetrics.recentEvents.length === 0 ? (
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 No security events recorded on the media server yet.
@@ -344,6 +356,14 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
                     {formatBytes(u.storageUsedBytes)} / {formatBytes(u.storageQuotaBytes)}
                   </td>
                   <td className="py-3 px-4 text-right space-x-3 whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleCanPost(u)}
+                      className={`text-xs font-medium hover:underline ${u.canPost ? 'text-emerald-600 font-semibold' : 'text-slate-500'}`}
+                      title="Toggle user posting approval"
+                    >
+                      {u.canPost ? 'Post: Approved' : 'Post: Locked'}
+                    </button>
                     <button
                       type="button"
                       onClick={() => openQuotaModal(u)}

@@ -179,14 +179,14 @@ export function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-[95] flex items-start justify-center pt-[12vh] px-4 bg-slate-950/55 backdrop-blur-xs"
+      className="fixed inset-0 z-[95] flex items-start justify-center pt-[12vh] px-4 bg-slate-950/45 backdrop-blur-md clean-fade-in"
       role="dialog"
       aria-modal="true"
       aria-label="Command palette"
       onClick={onClose}
     >
       <div
-        className="vv-glass-strong w-full max-w-xl rounded-xl shadow-2xl overflow-hidden"
+        className="clay-card w-full max-w-xl rounded-3xl border border-white/70 shadow-2xl overflow-hidden clean-fade-in"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-200/70 dark:border-white/10">

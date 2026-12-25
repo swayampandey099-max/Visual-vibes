@@ -35,7 +35,7 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isVerified() && request.auth.token.email == 'forgiveme0999@gmail.com';
+      return isVerified() && (request.auth.token.email == 'forgiveme0999@gmail.com' || request.auth.token.email == 'swayampandey099@gmail.com');
     }
 
     function isOptString(data, field, maxLen) {
@@ -69,6 +69,7 @@ service cloud.firestore {
         && data.storageUsedBytes is number && data.storageUsedBytes >= 0
         && (!('theme' in data) || data.theme in ['light', 'dark', 'system'])
         && isOptBool(data, 'twoFactorEnabled')
+        && isOptBool(data, 'canPost')
         && (!('notificationPrefs' in data) || (data.notificationPrefs is map && data.notificationPrefs.keys().hasOnly(['uploads', 'shares', 'storageAlerts', 'securityAlerts'])))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
@@ -326,7 +327,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (isOwner(userId) && incoming().role == existing().role && incoming().status == existing().status && incoming().storageQuotaBytes == existing().storageQuotaBytes && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'photoURL', 'theme', 'twoFactorEnabled', 'notificationPrefs', 'storageUsedBytes', 'lastLoginAt', 'updatedAt']))
-          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'role', 'storageQuotaBytes', 'updatedAt']))
+          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'role', 'storageQuotaBytes', 'canPost', 'lastLoginAt', 'updatedAt']))
         );
 
       allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());

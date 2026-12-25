@@ -27,6 +27,7 @@ export interface UserProfile {
   storageUsedBytes: number;
   theme?: ThemePreference;
   twoFactorEnabled?: boolean;
+  canPost?: boolean;
   notificationPrefs?: NotificationPrefs;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;

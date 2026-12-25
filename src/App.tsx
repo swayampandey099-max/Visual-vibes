@@ -887,16 +887,16 @@ function WorkspaceApp() {
                   if (item.id === 'profile') setViewingProfileCreator(null);
                   setActiveView(item.id);
                 }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-xl transition-all whitespace-nowrap ${
                   active
-                    ? 'bg-[#0891B2]/10 text-[#0891B2] dark:text-[#22D3EE]'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#171E30]'
+                    ? 'clay-btn-surface text-[#0891B2] font-semibold'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
                 }`}
               >
                 <item.icon className="h-4 w-4 shrink-0" />
                 <span className="flex-1 text-left">{item.label}</span>
                 {item.badge && item.badge > 0 ? (
-                  <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-[#D96B0F] text-white tabular-nums">
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#D96B0F] text-white tabular-nums shadow-sm">
                     {item.badge > 99 ? '99+' : item.badge}
                   </span>
                 ) : null}
@@ -1008,22 +1008,22 @@ function WorkspaceApp() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Open command palette"
-              className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white/75 dark:bg-white/5 text-xs text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-white/10 transition-colors"
+              className="hidden sm:inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl clay-island text-xs text-slate-600 hover:text-slate-900 transition-all cursor-pointer"
             >
-              <Search className="h-3.5 w-3.5" />
+              <Search className="h-3.5 w-3.5 text-slate-400" />
               <span>Search...</span>
-              <span className="text-xs text-slate-400">Ctrl K</span>
+              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">Ctrl K</span>
             </button>
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Quick search"
-              className="sm:hidden p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#171E30]"
+              className="sm:hidden p-2 rounded-xl clay-island text-slate-600 hover:text-slate-900"
             >
               <Search className="h-4 w-4" />
             </button>
@@ -1032,17 +1032,17 @@ function WorkspaceApp() {
                 type="button"
                 onClick={() => setNotifOpen((v) => !v)}
                 aria-label="Notifications"
-                className="relative p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#171E30]"
+                className="relative p-2 rounded-xl clay-island text-slate-600 hover:text-slate-900"
               >
                 <Bell className="h-4 w-4" />
                 {unreadNotifs > 0 && (
-                  <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#D96B0F]" />
+                  <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#D96B0F] ring-2 ring-white" />
                 )}
               </button>
               {notifOpen && (
-                <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-16 sm:top-auto sm:mt-2 sm:w-80 rounded-2xl vv-glass-strong border border-slate-200/80 dark:border-white/10 shadow-xl p-3 z-50">
-                  <div className="flex items-center justify-between px-2 pb-2 border-b border-slate-100 dark:border-[#1B2336]">
-                    <span className="text-xs font-semibold">Notifications</span>
+                <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-16 sm:top-auto sm:mt-2 sm:w-80 rounded-2xl clay-card border border-white/60 p-3.5 z-50 clean-fade-in shadow-2xl">
+                  <div className="flex items-center justify-between px-2 pb-2.5 border-b border-slate-100">
+                    <span className="text-xs font-bold text-slate-800">Notifications</span>
                     <button
                       type="button"
                       onClick={() => setNotifOpen(false)}
@@ -1051,7 +1051,7 @@ function WorkspaceApp() {
                       Close
                     </button>
                   </div>
-                  <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-[#1B2336]">
+                  <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
                     {notifications.length === 0 ? (
                       <p className="py-6 text-center text-xs text-slate-500">All caught up.</p>
                     ) : (
@@ -1067,12 +1067,12 @@ function WorkspaceApp() {
                               );
                             }
                           }}
-                          className={`w-full text-left p-2.5 hover:bg-slate-50 dark:hover:bg-[#171E30]/60 ${
+                          className={`w-full text-left p-2.5 rounded-lg hover:bg-slate-50/80 transition-colors ${
                             n.isRead ? 'opacity-70' : ''
                           }`}
                         >
-                          <p className="text-xs font-medium">{n.title}</p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                          <p className="text-xs font-medium text-slate-900">{n.title}</p>
+                          <p className="text-xs text-slate-500 mt-0.5 leading-snug">
                             {n.message}
                           </p>
                         </button>
@@ -1089,21 +1089,21 @@ function WorkspaceApp() {
                 setViewingProfileCreator(null);
                 setActiveView('profile');
               }}
-              className="hidden sm:inline-flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
+              className="hidden sm:inline-flex items-center gap-2 pl-2 pr-3.5 py-1.5 rounded-xl clay-island text-xs font-medium text-slate-700 hover:text-slate-900 transition-all cursor-pointer"
             >
               {profile.photoURL ? (
                 <img
                   src={profile.photoURL}
                   alt={profile.displayName}
                   referrerPolicy="no-referrer"
-                  className="h-6 w-6 rounded-full object-cover"
+                  className="h-6 w-6 rounded-full object-cover ring-1 ring-slate-200"
                 />
               ) : (
-                <span className="h-6 w-6 rounded-full bg-[#0891B2]/20 text-[#0891B2] dark:text-[#22D3EE] text-xs font-bold flex items-center justify-center">
+                <span className="h-6 w-6 rounded-full bg-[#0891B2]/20 text-[#0891B2] text-xs font-bold flex items-center justify-center">
                   {profile.displayName.charAt(0).toUpperCase()}
                 </span>
               )}
-              <span className="text-xs font-medium truncate max-w-[120px]">
+              <span className="text-xs font-semibold truncate max-w-[120px]">
                 {profile.displayName}
               </span>
             </button>
@@ -1363,7 +1363,7 @@ function WorkspaceApp() {
       {!(currentView === 'messages' && mobileChatOpen) && (
         <nav
           aria-label="Mobile navigation"
-          className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200/70 dark:border-white/10 vv-glass-strong pb-[env(safe-area-inset-bottom)]"
+          className="lg:hidden fixed bottom-3 inset-x-3 z-40 rounded-2xl clay-island shadow-2xl overflow-hidden border border-white/60 pb-[env(safe-area-inset-bottom)]"
         >
           <div className="grid grid-cols-5 h-16">
             {mobileTabs.map((tab) => {
@@ -1376,16 +1376,16 @@ function WorkspaceApp() {
                     if (tab.id === 'profile') setViewingProfileCreator(null);
                     setActiveView(tab.id);
                   }}
-                  className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+                  className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-all ${
                     active
-                      ? 'text-[#0891B2] dark:text-[#22D3EE]'
-                      : 'text-slate-600 dark:text-slate-400'
+                      ? 'text-[#0891B2] font-semibold scale-105'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <span className="relative">
                     <tab.icon className="h-5 w-5" />
                     {tab.badge && tab.badge > 0 ? (
-                      <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#D96B0F] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
+                      <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#D96B0F] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums shadow-sm">
                         {tab.badge > 9 ? '9+' : tab.badge}
                       </span>
                     ) : null}

@@ -198,7 +198,7 @@ function ExploreGridTile({
       type="button"
       onClick={onSelect}
       onContextMenu={(e) => e.preventDefault()}
-      className="group relative aspect-square rounded-xl border border-slate-200 dark:border-[#232D45] bg-[#111624] overflow-hidden text-left hover:border-[#0891B2] transition-colors"
+      className="group relative aspect-square rounded-2xl clay-card border border-white/60 bg-[#111624] overflow-hidden text-left hover:scale-[1.02] transition-all duration-300 shadow-md hover:shadow-xl cursor-pointer"
     >
       {post.mediaType === 'image' ? (
         <>
@@ -344,7 +344,7 @@ function FeedCard({
   }
 
   return (
-    <article className="vv-glass rounded-2xl overflow-hidden">
+    <article className="clay-card rounded-2xl overflow-hidden border border-white/60 mb-6 transition-all duration-300">
       {/* Header */}
       <div className="px-4 py-3.5 flex items-center justify-between gap-3">
         <button
@@ -603,7 +603,7 @@ function FeedCard({
                 type="submit"
                 disabled={postingComment || !commentText.trim()}
                 aria-label="Post comment"
-                className="p-2 rounded-lg bg-[#D96B0F] hover:bg-[#BE5B09] text-white disabled:opacity-50"
+                className="clay-btn clay-btn-amber p-2 rounded-xl disabled:opacity-50 cursor-pointer"
               >
                 <Send className="h-3.5 w-3.5" />
               </button>
@@ -1001,15 +1001,15 @@ export function FeedView({
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
-          <div className="flex items-center border border-slate-200 dark:border-[#232D45] rounded-lg overflow-hidden bg-white dark:bg-[#111624]">
+          <div className="flex items-center p-1 rounded-xl clay-island border border-white/60">
             <button
               type="button"
               onClick={() => setLayout('grid')}
               aria-label="Gallery grid view"
-              className={`p-2 ${
+              className={`p-1.5 rounded-lg transition-all ${
                 layout === 'grid'
-                  ? 'bg-slate-100 dark:bg-[#171E30] text-slate-900 dark:text-white'
-                  : 'text-slate-500'
+                  ? 'clay-btn-surface text-slate-900 font-semibold shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               <LayoutGrid className="h-4 w-4" />
@@ -1018,10 +1018,10 @@ export function FeedView({
               type="button"
               onClick={() => setLayout('feed')}
               aria-label="Feed stream view"
-              className={`p-2 ${
+              className={`p-1.5 rounded-lg transition-all ${
                 layout === 'feed'
-                  ? 'bg-slate-100 dark:bg-[#171E30] text-slate-900 dark:text-white'
-                  : 'text-slate-500'
+                  ? 'clay-btn-surface text-slate-900 font-semibold shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               <Rows3 className="h-4 w-4" />
@@ -1037,7 +1037,7 @@ export function FeedView({
                 if (readyFiles.length > 0) setSelectedFileId(readyFiles[0].id);
                 setComposerOpen(true);
               }}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg transition-colors whitespace-nowrap"
+              className="clay-btn clay-btn-amber inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl whitespace-nowrap cursor-pointer shadow-md"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Post to Gallery</span>
@@ -1048,7 +1048,7 @@ export function FeedView({
 
       {/* Highlights Strip (shown when admin or when posts exist) */}
       {(isAdmin || posts.length > 0) && (
-        <div className="vv-glass rounded-2xl px-4 py-3.5 flex items-center gap-4 overflow-x-auto">
+        <div className="clay-card rounded-2xl px-4 py-3.5 flex items-center gap-4 overflow-x-auto border border-white/60">
           {isAdmin && (
             <button
               type="button"
@@ -1058,12 +1058,12 @@ export function FeedView({
                 if (readyFiles.length > 0) setSelectedFileId(readyFiles[0].id);
                 setComposerOpen(true);
               }}
-              className="flex flex-col items-center gap-1.5 shrink-0 group"
+              className="flex flex-col items-center gap-1.5 shrink-0 group cursor-pointer"
             >
               <div className="h-14 w-14 rounded-full border-2 border-dashed border-[#D96B0F] flex items-center justify-center bg-[#D96B0F]/5 group-hover:bg-[#D96B0F]/15 transition-colors">
                 <Plus className="h-5 w-5 text-[#D96B0F]" />
               </div>
-              <span className="text-[11px] font-medium text-slate-700">
+              <span className="text-[11px] font-semibold text-slate-700">
                 New Post
               </span>
             </button>
@@ -1074,10 +1074,10 @@ export function FeedView({
               key={p.id}
               type="button"
               onClick={() => setActivePostModal(p)}
-              className="flex flex-col items-center gap-1.5 shrink-0 w-16 group"
+              className="flex flex-col items-center gap-1.5 shrink-0 w-16 group cursor-pointer"
             >
-              <div className="h-14 w-14 rounded-full p-[2px] bg-gradient-to-tr from-[#D96B0F] to-[#22D3EE]">
-                <div className="h-full w-full rounded-full bg-white dark:bg-[#0B0E17] flex items-center justify-center overflow-hidden">
+              <div className="h-14 w-14 rounded-full p-[2px] bg-gradient-to-tr from-[#D96B0F] to-[#22D3EE] shadow-sm group-hover:scale-105 transition-transform">
+                <div className="h-full w-full rounded-full bg-white flex items-center justify-center overflow-hidden">
                   {p.ownerPhotoURL ? (
                     <img
                       src={p.ownerPhotoURL}
@@ -1086,13 +1086,13 @@ export function FeedView({
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <span className="text-sm font-bold text-[#0891B2] dark:text-[#22D3EE]">
+                    <span className="text-sm font-bold text-[#0891B2]">
                       {p.ownerDisplayName.charAt(0).toUpperCase()}
                     </span>
                   )}
                 </div>
               </div>
-              <span className="text-[11px] text-slate-600 dark:text-slate-400 truncate w-full text-center">
+              <span className="text-[11px] text-slate-600 truncate w-full text-center font-medium">
                 {p.caption || p.fileName}
               </span>
             </button>
@@ -1103,16 +1103,16 @@ export function FeedView({
       {/* Category tabs & search */}
       {posts.length > 0 && (
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex items-center gap-1 p-1 rounded-xl border border-slate-200/80 dark:border-[#232D45] bg-white/80 dark:bg-[#111624] overflow-x-auto w-fit max-w-full">
+          <div className="flex items-center gap-1.5 p-1.5 rounded-2xl clay-island border border-white/60 overflow-x-auto w-fit max-w-full">
             {filterTabs.map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setFilterTab(t.id)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl transition-all whitespace-nowrap cursor-pointer ${
                   filterTab === t.id
-                    ? 'bg-[#D96B0F] text-white'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#171E30]'
+                    ? 'clay-btn clay-btn-amber'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
                 }`}
               >
                 {t.label}
@@ -1287,13 +1287,13 @@ export function FeedView({
       {/* Publish to Gallery Composer (Admin Only) */}
       {composerOpen && isAdmin && (
         <div
-          className="fixed inset-0 z-[85] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[85] bg-slate-950/45 backdrop-blur-md flex items-center justify-center p-4 clean-fade-in"
           role="dialog"
           aria-modal="true"
           aria-labelledby="feed-composer-title"
         >
-          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+          <div className="w-full max-w-lg rounded-3xl clay-card border border-white/70 shadow-2xl overflow-hidden clean-fade-in">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
               <div>
                 <h2 id="feed-composer-title" className="text-base font-semibold">
                   Publish to Gallery
@@ -1441,11 +1441,11 @@ export function FeedView({
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setComposerOpen(false)}
-                  className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg"
+                  className="clay-btn clay-btn-surface px-4 py-2 text-xs font-semibold text-slate-700 rounded-xl cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1455,7 +1455,7 @@ export function FeedView({
                     publishing ||
                     (composerMode === 'upload' ? !directFile : !selectedFileId)
                   }
-                  className="px-4 py-2 text-xs font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg disabled:opacity-60"
+                  className="clay-btn clay-btn-amber px-5 py-2 text-xs font-semibold text-white rounded-xl disabled:opacity-60 cursor-pointer shadow-md"
                 >
                   {publishing ? 'Publishing...' : 'Publish to Gallery'}
                 </button>

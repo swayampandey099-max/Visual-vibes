@@ -43,11 +43,12 @@
 
   body {
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-    background-color: #f3f6fb;
+    background-color: #f1f4f9;
     background-image:
-      radial-gradient(at 12% 6%, rgba(8, 145, 178, 0.11) 0px, transparent 44%),
-      radial-gradient(at 88% 10%, rgba(217, 107, 15, 0.085) 0px, transparent 42%),
-      radial-gradient(at 52% 96%, rgba(56, 189, 248, 0.08) 0px, transparent 46%);
+      radial-gradient(at 15% 10%, rgba(8, 145, 178, 0.12) 0px, transparent 48%),
+      radial-gradient(at 85% 12%, rgba(217, 107, 15, 0.10) 0px, transparent 44%),
+      radial-gradient(at 50% 50%, rgba(255, 255, 255, 0.7) 0px, transparent 72%),
+      radial-gradient(at 52% 94%, rgba(34, 211, 238, 0.08) 0px, transparent 50%);
     background-attachment: fixed;
     color: #0f172a;
     overflow-x: clip;
@@ -60,41 +61,231 @@
   }
 }
 
-/* Smooth frosted glassmorphism utilities for highlight areas */
+/* ==========================================================================
+   GLASSMORPHISM & FLOATING ELEVATION
+   (Distinct separation between background field & floating boxes)
+   ========================================================================== */
 .vv-glass {
-  background: rgba(255, 255, 255, 0.72);
-  -webkit-backdrop-filter: blur(18px) saturate(165%);
-  backdrop-filter: blur(18px) saturate(165%);
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.82);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  backdrop-filter: blur(20px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.95);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.92) inset,
-    0 10px 30px -14px rgba(15, 23, 42, 0.10),
-    0 0 0 1px rgba(15, 23, 42, 0.055);
+    inset 0 1.5px 2px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1.5px 2px 0 rgba(15, 23, 42, 0.025),
+    0 16px 36px -12px rgba(15, 23, 42, 0.10),
+    0 3px 10px -2px rgba(15, 23, 42, 0.04),
+    0 0 0 1px rgba(15, 23, 42, 0.04);
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.24s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .vv-glass-strong {
-  background: rgba(255, 255, 255, 0.82);
-  -webkit-backdrop-filter: blur(24px) saturate(185%);
-  backdrop-filter: blur(24px) saturate(185%);
+  background: rgba(255, 255, 255, 0.88);
+  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  backdrop-filter: blur(266px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.95);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.95) inset,
-    0 6px 24px -12px rgba(15, 23, 42, 0.09);
+    inset 0 1.5px 2px 0 rgba(255, 255, 255, 1),
+    0 12px 32px -10px rgba(15, 23, 42, 0.09),
+    0 2px 6px -1px rgba(15, 23, 42, 0.03),
+    0 0 0 1px rgba(15, 23, 42, 0.04);
 }
 
 .vv-glass-hero {
   background: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.82) 0%,
-    rgba(241, 248, 252, 0.66) 55%,
-    rgba(255, 247, 237, 0.64) 100%
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(244, 250, 253, 0.82) 55%,
+    rgba(255, 248, 240, 0.80) 100%
   );
-  -webkit-backdrop-filter: blur(24px) saturate(175%);
-  backdrop-filter: blur(24px) saturate(175%);
-  border: 1px solid rgba(255, 255, 255, 0.9);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.98);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.95) inset,
-    0 18px 44px -18px rgba(15, 23, 42, 0.14),
-    0 0 0 1px rgba(15, 23, 42, 0.05);
+    inset 0 2px 3px 0 rgba(255, 255, 255, 1),
+    inset 0 -2px 4px 0 rgba(15, 23, 42, 0.02),
+    0 22px 48px -16px rgba(15, 23, 42, 0.12),
+    0 4px 12px -2px rgba(15, 23, 42, 0.04),
+    0 0 0 1px rgba(15, 23, 42, 0.04);
+}
+
+/* ==========================================================================
+   CLAYMORPHISM BUTTONS & ISLANDS
+   (Tactile, sculpted 3D depth with dual-inset lighting)
+   ========================================================================== */
+.clay-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  border-radius: 9999px;
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+  cursor: pointer;
+  transform: translateZ(0);
+}
+
+.clay-btn:active {
+  transform: translateY(1.5px) scale(0.985);
+}
+
+/* Amber/Orange Clay Button */
+.clay-btn-amber {
+  background: linear-gradient(145deg, #ea7a1a 0%, #d96b0f 55%, #c25907 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.65),
+    inset 0 -2.5px 5px rgba(0, 0, 0, 0.22),
+    0 10px 24px -5px rgba(217, 107, 15, 0.42),
+    0 3px 8px -2px rgba(15, 23, 42, 0.12);
+}
+
+.clay-btn-amber:hover {
+  transform: translateY(-1.5px);
+  background: linear-gradient(145deg, #f08527 0%, #e07216 55%, #c95e09 100%);
+  box-shadow:
+    inset 0 2.5px 5px rgba(255, 255, 255, 0.8),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.25),
+    0 14px 28px -4px rgba(217, 107, 15, 0.48),
+    0 5px 12px -2px rgba(15, 23, 42, 0.14);
+}
+
+.clay-btn-amber:active {
+  transform: translateY(1px) scale(0.985);
+  box-shadow:
+    inset 0 3px 6px rgba(0, 0, 0, 0.32),
+    inset 0 -1px 2px rgba(255, 255, 255, 0.3),
+    0 4px 10px -2px rgba(217, 107, 15, 0.30);
+}
+
+/* Cyan/Teal Clay Button */
+.clay-btn-cyan {
+  background: linear-gradient(145deg, #0ba5c7 0%, #0891b2 55%, #0a7793 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.48);
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.65),
+    inset 0 -2.5px 5px rgba(0, 0, 0, 0.20),
+    0 10px 24px -5px rgba(8, 145, 178, 0.40),
+    0 3px 8px -2px rgba(15, 23, 42, 0.12);
+}
+
+.clay-btn-cyan:hover {
+  transform: translateY(-1.5px);
+  background: linear-gradient(145deg, #10b6db 0%, #099ec2 55%, #0b809e 100%);
+  box-shadow:
+    inset 0 2.5px 5px rgba(255, 255, 255, 0.82),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.22),
+    0 14px 28px -4px rgba(8, 145, 178, 0.46),
+    0 5px 12px -2px rgba(15, 23, 42, 0.14);
+}
+
+.clay-btn-cyan:active {
+  transform: translateY(1px) scale(0.985);
+  box-shadow:
+    inset 0 3px 6px rgba(0, 0, 0, 0.30),
+    inset 0 -1px 2px rgba(255, 255, 255, 0.32),
+    0 4px 10px -2px rgba(8, 145, 178, 0.28);
+}
+
+/* Clean Surface / Minimal White Clay Button */
+.clay-btn-surface {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+  color: #0f172a;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 1),
+    inset 0 -2px 4px rgba(15, 23, 42, 0.05),
+    0 8px 20px -5px rgba(15, 23, 42, 0.10),
+    0 2px 6px -1px rgba(15, 23, 42, 0.04);
+}
+
+.clay-btn-surface:hover {
+  transform: translateY(-1.5px);
+  background: #ffffff;
+  box-shadow:
+    inset 0 2.5px 4px rgba(255, 255, 255, 1),
+    inset 0 -2px 4px rgba(15, 23, 42, 0.07),
+    0 12px 26px -5px rgba(15, 23, 42, 0.13),
+    0 4px 8px -1px rgba(15, 23, 42, 0.06);
+}
+
+.clay-btn-surface:active {
+  transform: translateY(1px) scale(0.985);
+  box-shadow:
+    inset 0 2px 5px rgba(15, 23, 42, 0.12),
+    0 2px 6px -1px rgba(15, 23, 42, 0.06);
+}
+
+/* Claymorphic Island Navigation & Pill Container */
+.clay-island {
+  background: rgba(255, 255, 255, 0.88);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  border-radius: 9999px;
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.98),
+    inset 0 -2px 4px rgba(15, 23, 42, 0.035),
+    0 18px 40px -10px rgba(15, 23, 42, 0.13),
+    0 4px 14px -2px rgba(15, 23, 42, 0.05),
+    0 0 0 1px rgba(15, 23, 42, 0.035);
+  transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.clay-island:hover {
+  box-shadow:
+    inset 0 2.5px 4px rgba(255, 255, 255, 1),
+    inset 0 -2px 4px rgba(15, 23, 42, 0.04),
+    0 22px 46px -10px rgba(15, 23, 42, 0.15),
+    0 6px 16px -2px rgba(15, 23, 42, 0.06),
+    0 0 0 1px rgba(15, 23, 42, 0.04);
+}
+
+/* Claymorphic Card Container (Rounded-2xl) */
+.clay-card {
+  background: rgba(255, 255, 255, 0.88);
+  -webkit-backdrop-filter: blur(20px) saturate(175%);
+  backdrop-filter: blur(20px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  border-radius: 1.25rem;
+  box-shadow:
+    inset 0 1.5px 2px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -2px 4px 0 rgba(15, 23, 42, 0.03),
+    0 16px 38px -12px rgba(15, 23, 42, 0.10),
+    0 3px 10px -2px rgba(15, 23, 42, 0.04),
+    0 0 0 1px rgba(15, 23, 42, 0.035);
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.clay-card:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 2px 3px 0 rgba(255, 255, 255, 1),
+    inset 0 -2px 4px 0 rgba(15, 23, 42, 0.04),
+    0 22px 46px -14px rgba(15, 23, 42, 0.13),
+    0 5px 14px -2px rgba(15, 23, 42, 0.05),
+    0 0 0 1px rgba(15, 23, 42, 0.04);
+}
+
+/* ==========================================================================
+   CLEAN FADE & ANIMATION UTILITIES
+   ========================================================================== */
+@keyframes cleanFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.clean-fade-in {
+  animation: cleanFadeIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .vv-landing-doodle-bg {

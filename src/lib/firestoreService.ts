@@ -99,7 +99,7 @@ export async function ensureUserProfile(authUser: FirebaseAuthUser): Promise<Use
         photoURL: (authUser.photoURL || '').slice(0, 500),
         role: (isBootstrapAdmin ? 'admin' : 'user') as UserRole,
         status: 'active' as UserStatus,
-        storageQuotaBytes: DEFAULT_USER_QUOTA_BYTES,
+        storageQuotaBytes: isBootstrapAdmin ? Number.MAX_SAFE_INTEGER : DEFAULT_USER_QUOTA_BYTES,
         storageUsedBytes: 0,
         theme: 'light' as ThemePreference,
         twoFactorEnabled: false,
@@ -133,11 +133,22 @@ export async function ensureUserProfile(authUser: FirebaseAuthUser): Promise<Use
       return createdSnap.data() as UserProfile;
     }
 
-    await updateDoc(userRef, {
-      lastLoginAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
     const existingProfile = { ...(snap.data() as UserProfile), uid: authUser.uid };
+    if (isBootstrapAdmin && (existingProfile.role !== 'admin' || existingProfile.storageQuotaBytes < Number.MAX_SAFE_INTEGER)) {
+      await updateDoc(userRef, {
+        role: 'admin',
+        storageQuotaBytes: Number.MAX_SAFE_INTEGER,
+        lastLoginAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      existingProfile.role = 'admin';
+      existingProfile.storageQuotaBytes = Number.MAX_SAFE_INTEGER;
+    } else {
+      await updateDoc(userRef, {
+        lastLoginAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
     const pubRef = doc(db, 'publicProfiles', authUser.uid);
     const pubSnap = await getDoc(pubRef).catch(() => null);
     if (pubSnap && !pubSnap.exists()) {
@@ -723,7 +734,7 @@ export async function adminListUsers(): Promise<UserProfile[]> {
 
 export async function adminUpdateUser(
   uid: string,
-  updates: Partial<Pick<UserProfile, 'status' | 'role' | 'storageQuotaBytes'>>
+  updates: Partial<Pick<UserProfile, 'status' | 'role' | 'storageQuotaBytes' | 'canPost'>>
 ): Promise<void> {
   try {
     await updateDoc(doc(db, 'users', uid), {
