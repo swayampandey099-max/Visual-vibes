@@ -102,7 +102,7 @@ export function UploadManagerPanel({
             Upload Media
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 tabular-nums">
-            Drop multiple photos, MP4 videos, audio, or PDFs · {formatBytes(usedBytes)} uploaded
+            Drop multiple photos, MP4 videos, audio, PDFs, or TXT e-books · {formatBytes(usedBytes)} uploaded
           </p>
         </div>
         <div className="flex items-center gap-3">

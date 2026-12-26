@@ -27,6 +27,7 @@ import {
   requestFeedStreamUrl,
   uploadFileChunked,
 } from '../lib/apiClient';
+import { FeedPostSkeleton } from './SkeletonLoaders';
 import {
   addPostComment,
   adjustUserStorageUsed,
@@ -421,7 +422,7 @@ function FeedCard({
       {/* Protected Media Stage with double-tap heart burst */}
       <div className="relative bg-[#0B0E17] min-h-[260px] flex items-center justify-center">
         {!streamUrl && !streamError && (
-          <div className="w-full aspect-[4/3] bg-slate-800/40 animate-pulse" />
+          <div className="w-full aspect-[4/3] vv-skeleton-dark" />
         )}
         {streamError && (
           <div className="py-16 px-6 text-center space-y-3">
@@ -1139,14 +1140,7 @@ export function FeedView({
 
       {/* Content Area */}
       {loading ? (
-        <div className="max-w-xl mx-auto space-y-6">
-          {[1, 2].map((k) => (
-            <div
-              key={k}
-              className="h-80 rounded-2xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] animate-pulse"
-            />
-          ))}
-        </div>
+        <FeedPostSkeleton count={2} />
       ) : posts.length === 0 ? (
         <div className="vv-glass rounded-2xl py-16 px-6 text-center">
           <Compass className="h-9 w-9 text-[#0891B2] dark:text-[#22D3EE] mx-auto mb-3" />

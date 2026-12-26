@@ -1,15 +1,4 @@
 import { useMemo } from 'react';
-import {
-  BookOpen,
-  Briefcase,
-  Compass,
-  FolderOpen,
-  MessageSquare,
-  Search,
-  ShoppingBag,
-  Sparkles,
-  UploadCloud,
-} from 'lucide-react';
 import { getFrequentTaskCounts } from '../lib/clientCache';
 import type { AppView } from '../types/models';
 
@@ -17,8 +6,7 @@ interface QuickTaskDef {
   id: AppView | 'search';
   label: string;
   sublabel: string;
-  icon: typeof Compass;
-  accent: string;
+  barColor: string;
   adminOnly?: boolean;
 }
 
@@ -27,66 +15,57 @@ const ALL_TASKS: QuickTaskDef[] = [
     id: 'feed',
     label: 'Watch & Feed',
     sublabel: 'Videos & photos',
-    icon: Compass,
-    accent: 'from-cyan-500/20 to-sky-400/10 text-[#0891B2]',
+    barColor: 'bg-[#0891B2]',
   },
   {
     id: 'stories',
     label: 'Stories',
     sublabel: 'Daily drops',
-    icon: Sparkles,
-    accent: 'from-amber-500/22 to-orange-400/10 text-[#D96B0F]',
+    barColor: 'bg-[#D96B0F]',
   },
   {
     id: 'ebooks',
     label: 'E-Books',
-    sublabel: 'Read editions',
-    icon: BookOpen,
-    accent: 'from-emerald-500/20 to-teal-400/10 text-emerald-700',
+    sublabel: 'TXT & PDF editions',
+    barColor: 'bg-emerald-600',
   },
   {
     id: 'work',
     label: 'Client Work',
     sublabel: 'Projects & brief',
-    icon: Briefcase,
-    accent: 'from-violet-500/20 to-indigo-400/10 text-indigo-700',
+    barColor: 'bg-indigo-600',
   },
   {
     id: 'marketplace',
     label: 'Store',
     sublabel: 'Covers & packs',
-    icon: ShoppingBag,
-    accent: 'from-rose-500/20 to-amber-400/10 text-rose-700',
+    barColor: 'bg-amber-600',
   },
   {
     id: 'uploads',
     label: 'Upload Media',
     sublabel: 'Multi-file & MP4',
-    icon: UploadCloud,
-    accent: 'from-amber-500/25 to-yellow-400/10 text-[#C25907]',
+    barColor: 'bg-[#C25907]',
     adminOnly: true,
   },
   {
     id: 'files',
     label: 'Library',
     sublabel: 'All saved files',
-    icon: FolderOpen,
-    accent: 'from-sky-500/20 to-cyan-400/10 text-sky-700',
+    barColor: 'bg-sky-600',
     adminOnly: true,
   },
   {
     id: 'messages',
     label: 'Messages',
     sublabel: 'Direct chat',
-    icon: MessageSquare,
-    accent: 'from-cyan-500/18 to-indigo-400/10 text-slate-800',
+    barColor: 'bg-slate-700',
   },
   {
     id: 'search',
     label: 'Quick Search',
     sublabel: 'Jump anywhere',
-    icon: Search,
-    accent: 'from-slate-500/15 to-white/40 text-slate-700',
+    barColor: 'bg-slate-500',
   },
 ];
 
@@ -145,24 +124,23 @@ export function FrequentTasksBar({
                   onNavigate(task.id);
                 }
               }}
-              className={`group relative flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all duration-200 cursor-pointer shrink-0 w-[168px] sm:w-auto ${
+              className={`group relative flex flex-col justify-center px-4 py-3 rounded-2xl text-left transition-all duration-200 cursor-pointer shrink-0 w-[156px] sm:w-auto overflow-hidden ${
                 isActive
                   ? 'vv-glass-active text-slate-900'
                   : 'vv-glass-tile text-slate-800 hover:-translate-y-0.5'
               }`}
             >
               <span
-                className={`h-9 w-9 rounded-xl bg-gradient-to-br ${task.accent} flex items-center justify-center shrink-0 shadow-[inset_0_1px_1px_rgba(255,255,255,0.85)] transition-transform duration-200 group-hover:scale-105`}
-              >
-                <task.icon className="h-4 w-4" />
+                aria-hidden="true"
+                className={`absolute left-0 top-3 bottom-3 w-[3px] rounded-r-full transition-opacity duration-200 ${task.barColor} ${
+                  isActive ? 'opacity-100' : 'opacity-45 group-hover:opacity-90'
+                }`}
+              />
+              <span className="block text-[13px] font-semibold tracking-tight text-slate-900 truncate whitespace-nowrap pl-1.5">
+                {task.label}
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-xs font-semibold text-slate-900 truncate whitespace-nowrap">
-                  {task.label}
-                </span>
-                <span className="block text-[11px] text-slate-500 truncate whitespace-nowrap">
-                  {task.sublabel}
-                </span>
+              <span className="block text-[11px] text-slate-500 truncate whitespace-nowrap pl-1.5 mt-0.5">
+                {task.sublabel}
               </span>
             </button>
           );

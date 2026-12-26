@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -9,10 +9,11 @@ import {
   Pause,
   Play,
   Plus,
-  Sparkles,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
+import { uploadFileChunked } from '../lib/apiClient';
 import {
   adminCreateStory,
   adminDeleteStory,
@@ -23,6 +24,7 @@ import {
 } from '../lib/marketplaceClient';
 import { formatBytes } from '../shared/mediaConfig';
 import type { ServerMediaObjectItem, StoryItem } from '../types/models';
+import { MediaGridSkeleton, StoryStripSkeleton } from './SkeletonLoaders';
 import { useToast } from './ToastProvider';
 
 interface StoriesViewProps {
@@ -56,7 +58,21 @@ export function StoriesView({ isAdmin, onGoToUploads }: StoriesViewProps) {
   const [bgStyle, setBgStyle] = useState('sunset');
   const [expiresHours, setExpiresHours] = useState(0);
   const [tags, setTags] = useState('');
+  const [localFile, setLocalFile] = useState<File | null>(null);
+  const [localPreviewUrl, setLocalPreviewUrl] = useState('');
+  const [uploadPct, setUploadPct] = useState(0);
   const [posting, setPosting] = useState(false);
+  const storyFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!localFile) {
+      setLocalPreviewUrl('');
+      return;
+    }
+    const url = URL.createObjectURL(localFile);
+    setLocalPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [localFile]);
 
   const loadStories = useCallback(async () => {
     setLoading(true);
@@ -130,12 +146,25 @@ export function StoriesView({ isAdmin, onGoToUploads }: StoriesViewProps) {
     e.preventDefault();
     if (!title.trim()) return;
     setPosting(true);
+    setUploadPct(0);
+    const controller = new AbortController();
     try {
+      let resolvedFileId = mediaKind === 'text' ? undefined : fileId || undefined;
+      if (mediaKind !== 'text' && localFile) {
+        const uploaded = await uploadFileChunked({
+          file: localFile,
+          signal: controller.signal,
+          onProgress: (bytes) => {
+            setUploadPct(Math.round((bytes / Math.max(1, localFile.size)) * 100));
+          },
+        });
+        resolvedFileId = uploaded.fileId;
+      }
       await adminCreateStory({
         title: title.trim(),
         caption: caption.trim(),
         mediaKind,
-        fileId: mediaKind === 'text' ? undefined : fileId || undefined,
+        fileId: resolvedFileId,
         bgStyle,
         tags: tags.split(',').map((t) => t.trim()).filter(Boolean),
         isPublished: true,
@@ -146,12 +175,15 @@ export function StoriesView({ isAdmin, onGoToUploads }: StoriesViewProps) {
       setTitle('');
       setCaption('');
       setFileId('');
+      setLocalFile(null);
       setTags('');
+      setUploadPct(0);
       await loadStories();
     } catch (err) {
       notify('Could not publish story', 'error', err instanceof Error ? err.message : undefined);
     } finally {
       setPosting(false);
+      setUploadPct(0);
     }
   }
 
@@ -194,7 +226,9 @@ export function StoriesView({ isAdmin, onGoToUploads }: StoriesViewProps) {
       </div>
 
       {/* Horizontal Stories Strip */}
-      {stories.length > 0 && (
+      {loading ? (
+        <StoryStripSkeleton count={6} />
+      ) : stories.length > 0 && (
         <div className="flex items-center gap-4 overflow-x-auto pb-2">
           {stories.map((story, idx) => (
             <button
@@ -213,7 +247,9 @@ export function StoriesView({ isAdmin, onGoToUploads }: StoriesViewProps) {
                   ) : story.mediaKind === 'video' ? (
                     <Film className="h-6 w-6 text-white" />
                   ) : (
-                    <Sparkles className="h-6 w-6 text-white" />
+                    <span className="font-display text-lg font-bold text-white uppercase">
+                      {story.title.slice(0, 2)}
+                    </span>
                   )}
                 </div>
               </div>
@@ -227,14 +263,15 @@ export function StoriesView({ isAdmin, onGoToUploads }: StoriesViewProps) {
 
       {/* Stories Grid */}
       {loading ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((k) => (
-            <div key={k} className="aspect-[9/14] rounded-3xl bg-white/60 animate-pulse" />
-          ))}
-        </div>
+        <MediaGridSkeleton
+          count={4}
+          columnsClass="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4"
+          aspectClass="aspect-[9/14]"
+          showFooterLines={false}
+        />
       ) : stories.length === 0 ? (
         <div className="clay-card rounded-3xl p-14 text-center">
-          <Sparkles className="h-10 w-10 text-slate-300 mx-auto mb-3" />
+          <Film className="h-10 w-10 text-slate-300 mx-auto mb-3" />
           <h2 className="font-display text-lg font-semibold text-slate-800">No stories yet</h2>
           <p className="mt-1 text-sm text-slate-500">
             {isAdmin ? 'Share your first image, clip, or update above.' : 'New visual stories will show up here soon.'}
@@ -473,26 +510,83 @@ export function StoriesView({ isAdmin, onGoToUploads }: StoriesViewProps) {
             </label>
 
             {mediaKind !== 'text' ? (
-              <label className="block space-y-1 text-xs font-medium text-slate-700">
-                Choose uploaded {mediaKind}
-                <select
-                  value={fileId}
-                  onChange={(e) => setFileId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm"
-                >
-                  <option value="">Select a file...</option>
-                  {pickableMedia.map((m) => (
-                    <option key={m.fileId} value={m.fileId}>
-                      {m.fileName} ({formatBytes(m.sizeBytes)})
-                    </option>
-                  ))}
-                </select>
-                {pickableMedia.length === 0 && (
-                  <span className="text-[11px] text-amber-700 block pt-1">
-                    No uploaded {mediaKind}s yet — upload one from the Uploads tab first.
-                  </span>
+              <div className="space-y-3">
+                <input
+                  ref={storyFileInputRef}
+                  type="file"
+                  accept={mediaKind === 'video' ? 'video/*' : 'image/*'}
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    if (f) {
+                      setLocalFile(f);
+                      setFileId('');
+                    }
+                    e.target.value = '';
+                  }}
+                />
+                <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/80 p-4 text-center space-y-2">
+                  {localPreviewUrl && (
+                    mediaKind === 'video' ? (
+                      <video src={localPreviewUrl} muted playsInline className="mx-auto max-h-36 rounded-xl object-cover" />
+                    ) : (
+                      <img src={localPreviewUrl} alt="Story preview" className="mx-auto max-h-36 rounded-xl object-cover" />
+                    )
+                  )}
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => storyFileInputRef.current?.click()}
+                      className="clay-btn clay-btn-surface px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      {localFile ? 'Replace File' : `Upload ${mediaKind === 'video' ? 'Video' : 'Photo'}`}
+                    </button>
+                    {localFile && (
+                      <button
+                        type="button"
+                        onClick={() => setLocalFile(null)}
+                        className="text-xs font-medium text-rose-600 cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  {localFile && (
+                    <p className="text-[11px] text-slate-500 truncate">{localFile.name} ({formatBytes(localFile.size)})</p>
+                  )}
+                </div>
+
+                {!localFile && pickableMedia.length > 0 && (
+                  <label className="block space-y-1 text-xs font-medium text-slate-700">
+                    Or pick from Library
+                    <select
+                      value={fileId}
+                      onChange={(e) => setFileId(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm"
+                    >
+                      <option value="">Select a file...</option>
+                      {pickableMedia.map((m) => (
+                        <option key={m.fileId} value={m.fileId}>
+                          {m.fileName} ({formatBytes(m.sizeBytes)})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 )}
-              </label>
+
+                {posting && localFile && (
+                  <div className="rounded-xl bg-cyan-50 border border-cyan-200 px-3 py-2 space-y-1">
+                    <div className="flex justify-between text-xs font-medium text-cyan-900">
+                      <span>Uploading {mediaKind}...</span>
+                      <span className="tabular-nums">{uploadPct}%</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-cyan-200 overflow-hidden">
+                      <div className="h-full bg-[#0891B2] transition-all duration-150" style={{ width: `${Math.max(8, uploadPct)}%` }} />
+                    </div>
+                  </div>
+                )}
+              </div>
             ) : (
               <div className="space-y-1.5">
                 <span className="text-xs font-medium text-slate-700">Card Style</span>

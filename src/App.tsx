@@ -11,12 +11,12 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  PlayCircle,
   Search,
   Settings,
   Share2,
   Shield,
   ShoppingBag,
-  Sparkles,
   Star,
   Trash2,
   Undo2,
@@ -92,6 +92,7 @@ import { MediaViewerModal } from './components/MediaViewerModal';
 import { PublicShareView } from './components/PublicShareView';
 import { ShareModal } from './components/ShareModal';
 import { permissionToMediaStub } from './components/SharedView';
+import { ViewSkeleton } from './components/SkeletonLoaders';
 import { ToastProvider, useToast } from './components/ToastProvider';
 import { recordFrequentTask } from './lib/clientCache';
 import {
@@ -930,7 +931,7 @@ function WorkspaceApp() {
   const navItems: { id: AppView; label: string; icon: typeof LayoutDashboard; badge?: number }[] = isAdmin
     ? [
         { id: 'feed', label: 'Watch & Feed', icon: Compass },
-        { id: 'stories', label: 'Stories', icon: Sparkles },
+        { id: 'stories', label: 'Stories', icon: PlayCircle },
         { id: 'ebooks', label: 'E-Books', icon: BookOpen },
         { id: 'work', label: 'Client Work', icon: Briefcase },
         { id: 'marketplace', label: 'Store', icon: ShoppingBag },
@@ -948,7 +949,7 @@ function WorkspaceApp() {
       ]
     : [
         { id: 'feed', label: 'Watch & Feed', icon: Compass },
-        { id: 'stories', label: 'Stories', icon: Sparkles },
+        { id: 'stories', label: 'Stories', icon: PlayCircle },
         { id: 'ebooks', label: 'E-Books', icon: BookOpen },
         { id: 'work', label: 'Client Work', icon: Briefcase },
         { id: 'marketplace', label: 'Store', icon: ShoppingBag },
@@ -961,14 +962,14 @@ function WorkspaceApp() {
   const mobileTabs: { id: AppView; label: string; icon: typeof LayoutDashboard; badge?: number }[] = isAdmin
     ? [
         { id: 'feed', label: 'Feed', icon: Compass },
-        { id: 'stories', label: 'Stories', icon: Sparkles },
+        { id: 'stories', label: 'Stories', icon: PlayCircle },
         { id: 'ebooks', label: 'Books', icon: BookOpen },
         { id: 'uploads', label: 'Upload', icon: UploadCloud },
         { id: 'work', label: 'Work', icon: Briefcase },
       ]
     : [
         { id: 'feed', label: 'Feed', icon: Compass },
-        { id: 'stories', label: 'Stories', icon: Sparkles },
+        { id: 'stories', label: 'Stories', icon: PlayCircle },
         { id: 'ebooks', label: 'Books', icon: BookOpen },
         { id: 'work', label: 'Work', icon: Briefcase },
         { id: 'profile', label: 'Profile', icon: UserIcon },
@@ -1251,26 +1252,9 @@ function WorkspaceApp() {
           )}
 
           {dataLoading && files.length === 0 && currentView === 'overview' && isAdmin ? (
-            <div className="space-y-4">
-              <div className="h-10 w-64 rounded-lg bg-slate-200/70 dark:bg-[#171E30] animate-pulse" />
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                {[1, 2, 3, 4].map((k) => (
-                  <div
-                    key={k}
-                    className="h-28 rounded-xl bg-slate-200/70 dark:bg-[#171E30] animate-pulse"
-                  />
-                ))}
-              </div>
-            </div>
+            <ViewSkeleton />
           ) : (
-            <Suspense
-              fallback={
-                <div className="space-y-4">
-                  <div className="h-8 w-52 rounded-lg bg-white/60 animate-pulse" />
-                  <div className="h-64 rounded-2xl bg-white/50 animate-pulse" />
-                </div>
-              }
-            >
+            <Suspense fallback={<ViewSkeleton />}>
               <div key={currentView} className="clean-fade-in">
               {currentView === 'overview' && isAdmin && (
                 <DashboardOverview

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Briefcase,
   CheckCircle2,
@@ -9,8 +9,10 @@ import {
   Plus,
   Send,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
+import { uploadFileChunked } from '../lib/apiClient';
 import {
   adminCreateShowcaseItem,
   adminDeleteShowcaseItem,
@@ -24,6 +26,7 @@ import {
   submitServiceInquiry,
 } from '../lib/marketplaceClient';
 import { formatBytes } from '../shared/mediaConfig';
+import { ListRowsSkeleton, MediaGridSkeleton } from './SkeletonLoaders';
 import type {
   ClientProjectItem,
   ClientWorkShowcaseItem,
@@ -75,7 +78,10 @@ export function WorkWithUsView({ profile, isAdmin, onOpenAdminWork }: WorkWithUs
   const [swKind, setSwKind] = useState<'image' | 'video' | 'audio' | 'document'>('video');
   const [swFileId, setSwFileId] = useState('');
   const [swSummary, setSwSummary] = useState('');
+  const [swLocalFile, setSwLocalFile] = useState<File | null>(null);
+  const [swUploadPct, setSwUploadPct] = useState(0);
   const [savingWork, setSavingWork] = useState(false);
+  const workFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Inquiry form
   const [requestModalService, setRequestModalService] = useState<CreativeServiceItem | 'custom' | null>(null);
@@ -129,14 +135,29 @@ export function WorkWithUsView({ profile, isAdmin, onOpenAdminWork }: WorkWithUs
   async function handleAddShowcase(e: FormEvent) {
     e.preventDefault();
     setSavingWork(true);
+    setSwUploadPct(0);
+    const controller = new AbortController();
     try {
+      let resolvedFileId = swFileId || undefined;
+      let resolvedKind = swKind;
+      if (swLocalFile) {
+        const uploaded = await uploadFileChunked({
+          file: swLocalFile,
+          signal: controller.signal,
+          onProgress: (bytes) => {
+            setSwUploadPct(Math.round((bytes / Math.max(1, swLocalFile.size)) * 100));
+          },
+        });
+        resolvedFileId = uploaded.fileId;
+        resolvedKind = uploaded.mediaType === 'pdf' ? 'document' : uploaded.mediaType;
+      }
       await adminCreateShowcaseItem({
         title: swTitle.trim(),
         clientLabel: swClient.trim(),
         category: swCategory.trim(),
         summary: swSummary.trim(),
-        mediaKind: swKind,
-        fileId: swFileId || undefined,
+        mediaKind: resolvedKind,
+        fileId: resolvedFileId,
         tags: [],
         isPublished: true,
       });
@@ -145,12 +166,15 @@ export function WorkWithUsView({ profile, isAdmin, onOpenAdminWork }: WorkWithUs
       setSwTitle('');
       setSwClient('');
       setSwFileId('');
+      setSwLocalFile(null);
       setSwSummary('');
+      setSwUploadPct(0);
       await loadData();
     } catch (err) {
       notify('Could not add project', 'error', err instanceof Error ? err.message : undefined);
     } finally {
       setSavingWork(false);
+      setSwUploadPct(0);
     }
   }
 
@@ -266,11 +290,11 @@ export function WorkWithUsView({ profile, isAdmin, onOpenAdminWork }: WorkWithUs
       {/* PORTFOLIO SHOWCASE */}
       {tab === 'showcase' && (
         loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {[1, 2, 3].map((k) => (
-              <div key={k} className="h-72 rounded-3xl bg-white/60 animate-pulse" />
-            ))}
-          </div>
+          <MediaGridSkeleton
+            count={3}
+            columnsClass="grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
+            aspectClass="aspect-video"
+          />
         ) : showcase.length === 0 ? (
           <div className="clay-card rounded-3xl p-14 text-center">
             <Briefcase className="h-10 w-10 text-slate-300 mx-auto mb-3" />
@@ -335,11 +359,11 @@ export function WorkWithUsView({ profile, isAdmin, onOpenAdminWork }: WorkWithUs
       {/* SERVICES */}
       {tab === 'services' && (
         loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {[1, 2, 3].map((k) => (
-              <div key={k} className="h-56 rounded-3xl bg-white/60 animate-pulse" />
-            ))}
-          </div>
+          <MediaGridSkeleton
+            count={3}
+            columnsClass="grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
+            aspectClass="aspect-[16/7]"
+          />
         ) : services.length === 0 ? (
           <div className="clay-card rounded-3xl p-12 text-center">
             <Briefcase className="h-10 w-10 text-slate-300 mx-auto mb-3" />
@@ -400,7 +424,7 @@ export function WorkWithUsView({ profile, isAdmin, onOpenAdminWork }: WorkWithUs
       {/* MY REQUESTS */}
       {tab === 'my-requests' && (
         loading ? (
-          <div className="h-24 rounded-2xl bg-white/60 animate-pulse" />
+          <ListRowsSkeleton count={2} />
         ) : inquiries.length === 0 && projects.length === 0 ? (
           <div className="clay-card rounded-3xl p-12 text-center">
             <FileText className="h-10 w-10 text-slate-300 mx-auto mb-3" />
@@ -490,21 +514,82 @@ export function WorkWithUsView({ profile, isAdmin, onOpenAdminWork }: WorkWithUs
               <input placeholder="Client Name (optional)" value={swClient} onChange={(e) => setSwClient(e.target.value)} className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm" />
               <input placeholder="Category (e.g. Video, Cover)" value={swCategory} onChange={(e) => setSwCategory(e.target.value)} className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm" />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <select value={swKind} onChange={(e) => setSwKind(e.target.value as 'image' | 'video' | 'audio' | 'document')} className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm">
-                <option value="video">Video</option>
-                <option value="image">Image</option>
-                <option value="audio">Audio</option>
-                <option value="document">Document</option>
-              </select>
-              <select value={swFileId} onChange={(e) => setSwFileId(e.target.value)} className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm">
-                <option value="">Attach uploaded file...</option>
-                {mediaObjects.map((m) => (
-                  <option key={m.fileId} value={m.fileId}>
-                    {m.fileName} ({formatBytes(m.sizeBytes)})
-                  </option>
-                ))}
-              </select>
+            <div className="space-y-2.5">
+              <input
+                ref={workFileInputRef}
+                type="file"
+                accept="image/*,video/*,audio/*,.pdf,.txt"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0] || null;
+                  if (f) {
+                    setSwLocalFile(f);
+                    setSwFileId('');
+                    if (f.type.startsWith('image/')) setSwKind('image');
+                    else if (f.type.startsWith('video/')) setSwKind('video');
+                    else if (f.type.startsWith('audio/')) setSwKind('audio');
+                    else setSwKind('document');
+                  }
+                  e.target.value = '';
+                }}
+              />
+              <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/80 p-3.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-slate-700 truncate">
+                    {swLocalFile ? `${swLocalFile.name} (${formatBytes(swLocalFile.size)})` : 'Upload project image, video, audio, or document'}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => workFileInputRef.current?.click()}
+                    className="clay-btn clay-btn-surface px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    {swLocalFile ? 'Replace' : 'Upload File'}
+                  </button>
+                  {swLocalFile && (
+                    <button
+                      type="button"
+                      onClick={() => setSwLocalFile(null)}
+                      className="text-xs text-rose-600 font-medium cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {!swLocalFile && (
+                <div className="grid grid-cols-2 gap-3">
+                  <select value={swKind} onChange={(e) => setSwKind(e.target.value as 'image' | 'video' | 'audio' | 'document')} className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm">
+                    <option value="video">Video</option>
+                    <option value="image">Image</option>
+                    <option value="audio">Audio</option>
+                    <option value="document">Document</option>
+                  </select>
+                  <select value={swFileId} onChange={(e) => setSwFileId(e.target.value)} className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm">
+                    <option value="">Or pick from Library...</option>
+                    {mediaObjects.map((m) => (
+                      <option key={m.fileId} value={m.fileId}>
+                        {m.fileName} ({formatBytes(m.sizeBytes)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {savingWork && swLocalFile && (
+                <div className="rounded-xl bg-cyan-50 border border-cyan-200 px-3 py-2 space-y-1">
+                  <div className="flex justify-between text-xs font-medium text-cyan-900">
+                    <span>Uploading file...</span>
+                    <span className="tabular-nums">{swUploadPct}%</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-cyan-200 overflow-hidden">
+                    <div className="h-full bg-[#0891B2] transition-all duration-150" style={{ width: `${Math.max(8, swUploadPct)}%` }} />
+                  </div>
+                </div>
+              )}
             </div>
             <textarea rows={3} placeholder="Brief summary of the work delivered" value={swSummary} onChange={(e) => setSwSummary(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm" />
             <div className="flex justify-end gap-2 pt-2">

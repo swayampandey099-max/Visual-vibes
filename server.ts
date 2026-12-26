@@ -351,7 +351,7 @@ app.post(
       });
       saveMetaState(state);
       res.status(400).json({
-        error: 'Unsupported file format. Allowed: JPG, JPEG, PNG, WEBP, GIF, AVIF, BMP, MP4, WEBM, MOV, M4V, MKV, MP3, WAV, AAC, M4A, OGG, FLAC, PDF.',
+        error: 'Unsupported file format. Allowed: JPG, JPEG, PNG, WEBP, GIF, AVIF, BMP, MP4, WEBM, MOV, M4V, MKV, MP3, WAV, AAC, M4A, OGG, FLAC, PDF, TXT.',
       });
       return;
     }

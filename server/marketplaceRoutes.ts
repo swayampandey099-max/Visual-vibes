@@ -1407,16 +1407,25 @@ export function registerMarketplaceAndServiceRoutes(
       );
     }
 
+    const metaObjects = loadMetaState().objects;
     const items = list.map((book) => {
       const ent = req.user ? hasActiveEntitlement(state, req.user.uid, book.id) : null;
       const isFree = book.priceMinor === 0;
       const hasAccess = Boolean(req.user?.isAdmin || isFree || ent);
+      const fileObj = book.bookFileId ? metaObjects[book.bookFileId] : undefined;
+      const extLower = (fileObj?.extension || '').toLowerCase();
+      const bookFormat: 'TXT' | 'PDF' | null = !fileObj
+        ? null
+        : extLower === '.txt' || fileObj.mimeType?.startsWith('text/plain')
+        ? 'TXT'
+        : 'PDF';
       const { bookFileId, coverFileId, ...rest } = book;
       return {
         ...rest,
         bookFileId: req.user?.isAdmin ? bookFileId : undefined,
         coverFileId: req.user?.isAdmin ? coverFileId : undefined,
         hasBookFile: Boolean(bookFileId),
+        bookFormat,
         coverUrl: coverFileId
           ? mintStreamPayload(req, coverFileId, { allowDownload: false, protectedView: false })?.url || null
           : null,
@@ -1505,7 +1514,7 @@ export function registerMarketplaceAndServiceRoutes(
         provider: 'sandbox-test',
         providerSessionId: session.sessionId,
         isTestEntitlement: true,
-        note: 'Demo checkout — no real charge.',
+        note: 'Added to your library.',
         createdAt: now,
         updatedAt: now,
       };
@@ -1519,7 +1528,7 @@ export function registerMarketplaceAndServiceRoutes(
         createdAt: now,
       };
       savePlatformState(state);
-      res.status(201).json({ isTestMode: true, message: 'Demo checkout complete — no real charge.' });
+      res.status(201).json({ isTestMode: true, message: 'E-book unlocked and added to your library.' });
       return;
     }
 

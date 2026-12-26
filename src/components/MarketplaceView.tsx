@@ -9,7 +9,6 @@ import {
   Music,
   Search,
   ShoppingBag,
-  Sparkles,
   Tag,
   X,
 } from 'lucide-react';
@@ -26,6 +25,7 @@ import type {
   MarketplacePurchaseItem,
   PaymentProviderStatusInfo,
 } from '../types/models';
+import { ListRowsSkeleton, MediaGridSkeleton } from './SkeletonLoaders';
 import { SlidingTabs } from './SlidingTabs';
 import { useToast } from './ToastProvider';
 
@@ -40,7 +40,7 @@ const KIND_ICONS = {
   image: ImageIcon,
   video: Film,
   audio: Music,
-  animation: Sparkles,
+  animation: Film,
   document: Tag,
 };
 
@@ -218,9 +218,7 @@ export function MarketplaceView({ isAdmin, onOpenAdminMarketplace }: Marketplace
 
       {tab === 'purchases' ? (
         loading ? (
-          <div className="space-y-3">
-            {[1, 2].map((k) => <div key={k} className="h-20 rounded-2xl bg-white/60 animate-pulse" />)}
-          </div>
+          <ListRowsSkeleton count={2} />
         ) : purchases.length === 0 ? (
           <div className="clay-card rounded-3xl p-12 text-center">
             <ShoppingBag className="h-10 w-10 text-slate-300 mx-auto mb-3" />
@@ -235,7 +233,6 @@ export function MarketplaceView({ isAdmin, onOpenAdminMarketplace }: Marketplace
                   <h3 className="font-semibold text-slate-900">{pur.productTitle}</h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {new Date(pur.createdAt).toLocaleDateString()}
-                    {pur.isTestEntitlement ? ' · Demo checkout' : ''}
                   </p>
                 </div>
                 <span className="text-sm font-semibold text-slate-900 tabular-nums">
@@ -246,12 +243,14 @@ export function MarketplaceView({ isAdmin, onOpenAdminMarketplace }: Marketplace
           </div>
         )
       ) : loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {[1, 2, 3].map((k) => <div key={k} className="h-72 rounded-3xl bg-white/60 animate-pulse" />)}
-        </div>
+        <MediaGridSkeleton
+          count={3}
+          columnsClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+          aspectClass="aspect-[4/3]"
+        />
       ) : products.length === 0 ? (
         <div className="clay-card rounded-3xl p-12 text-center">
-          <Sparkles className="h-10 w-10 text-slate-300 mx-auto mb-3" />
+          <ShoppingBag className="h-10 w-10 text-slate-300 mx-auto mb-3" />
           <h2 className="font-display text-lg font-semibold text-slate-800">Store drops coming soon</h2>
           <p className="mt-1 text-sm text-slate-500">
             {isAdmin ? 'Add your first cover, video, or pack in Manage Store.' : 'Fresh releases will appear here shortly.'}
@@ -356,11 +355,6 @@ export function MarketplaceView({ isAdmin, onOpenAdminMarketplace }: Marketplace
                 {selected.accessType === 'free' ? 'Free' : formatMoney(selected.priceMinor, selected.currency)}
               </span>
             </div>
-            {selected.accessType === 'premium' && !providerStatus?.liveConfigured && (
-              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-                Demo checkout — no real charge.
-              </p>
-            )}
             <div className="flex gap-2">
               {selected.hasEntitlement || selected.accessType === 'free' ? (
                 <>

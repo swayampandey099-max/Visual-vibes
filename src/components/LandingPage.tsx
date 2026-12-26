@@ -55,7 +55,7 @@ const FAQS = [
   },
   {
     q: 'Which formats are supported?',
-    a: 'Visual Vibes supports photos (JPG, PNG, WEBP, GIF, AVIF), videos (MP4, WEBM, MOV, MKV), audio (MP3, WAV, AAC, OGG, FLAC), and PDF e-books.',
+    a: 'Visual Vibes supports photos (JPG, PNG, WEBP, GIF, AVIF), videos (MP4, WEBM, MOV, MKV), audio (MP3, WAV, AAC, OGG, FLAC), and TXT & PDF e-books.',
   },
   {
     q: 'Can I hire the Visual Vibes team?',

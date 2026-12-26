@@ -310,6 +310,7 @@ export interface EbookItem {
   bookFileId?: string;
   coverUrl: string | null;
   hasBookFile: boolean;
+  bookFormat?: 'TXT' | 'PDF' | null;
   hasAccess: boolean;
   isTestEntitlement?: boolean;
   tags: string[];

@@ -209,6 +209,26 @@ export function inspectMediaSignature(
   }
 
   if (expectedCategory === 'pdf') {
+    if (ext.toLowerCase() === '.txt') {
+      const sampleLen = Math.min(header.length, 4096);
+      let nullCount = 0;
+      for (let i = 0; i < sampleLen; i += 1) {
+        if (header[i] === 0) nullCount += 1;
+      }
+      if (nullCount > 2) {
+        return {
+          valid: false,
+          quarantined: false,
+          reason: 'Text file appears to contain binary data.',
+        };
+      }
+      return {
+        valid: true,
+        quarantined: false,
+        detectedCategory: 'pdf',
+        detectedMime: 'text/plain; charset=utf-8',
+      };
+    }
     const pdfPrefixText = headText.slice(0, 1024);
     if (pdfPrefixText.includes('%PDF-')) {
       return {

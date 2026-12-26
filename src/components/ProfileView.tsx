@@ -25,6 +25,7 @@ import {
   UploadCloud,
   X,
 } from 'lucide-react';
+import { MediaGridSkeleton } from './SkeletonLoaders';
 import { SlidingTabs } from './SlidingTabs';
 import {
   deleteServerFeedPost,
@@ -396,7 +397,7 @@ function ProfilePostCard({
       </div>
 
       <div className="relative bg-[#0B0E17] min-h-[240px] flex items-center justify-center">
-        {!streamUrl && !streamError && <div className="w-full aspect-[4/3] bg-slate-800/40 animate-pulse" />}
+        {!streamUrl && !streamError && <div className="w-full aspect-[4/3] vv-skeleton-dark" />}
         {streamError && (
           <div className="py-14 px-6 text-center space-y-3">
             <p className="text-xs text-slate-300">{streamError}</p>
@@ -1157,11 +1158,12 @@ export function ProfileView({
 
       {/* Posts Grid or List */}
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {[1, 2, 3].map((k) => (
-            <div key={k} className="aspect-square rounded-xl bg-slate-200/70 animate-pulse" />
-          ))}
-        </div>
+        <MediaGridSkeleton
+          count={3}
+          columnsClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+          aspectClass="aspect-square"
+          showFooterLines={false}
+        />
       ) : displayedPosts.length === 0 ? (
         <div className="vv-glass rounded-2xl py-16 px-6 text-center space-y-3">
           <p className="text-base font-semibold text-slate-900">

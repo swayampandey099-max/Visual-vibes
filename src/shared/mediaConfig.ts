@@ -27,6 +27,7 @@ export const ALLOWED_FORMATS: AllowedFormat[] = [
   { ext: '.ogg', mimeTypes: ['audio/ogg', 'video/ogg', 'application/ogg'], category: 'audio', label: 'OGG' },
   { ext: '.flac', mimeTypes: ['audio/flac', 'audio/x-flac'], category: 'audio', label: 'FLAC' },
   { ext: '.pdf', mimeTypes: ['application/pdf', 'application/x-pdf'], category: 'pdf', label: 'PDF' },
+  { ext: '.txt', mimeTypes: ['text/plain', 'text/plain; charset=utf-8'], category: 'pdf', label: 'TXT' },
 ];
 
 export const ALLOWED_EXTENSIONS = ALLOWED_FORMATS.map((f) => f.ext);
@@ -52,10 +53,10 @@ export function getCategoryLimitLabel(category: MediaCategory): string {
   if (category === 'image') return 'Images (up to 500 MB)';
   if (category === 'video') return 'Videos (up to 10 GB)';
   if (category === 'audio') return 'Audio (up to 500 MB)';
-  return 'Documents (up to 500 MB)';
+  return 'Documents & E-Books (PDF, TXT up to 500 MB)';
 }
 
-export const UPLOAD_LIMITS_SUMMARY = 'Configurable limits: up to 10 GB video · 500 MB image/audio/PDF · Admin only';
+export const UPLOAD_LIMITS_SUMMARY = 'Up to 10 GB video · 500 MB image, audio, PDF & TXT';
 
 export const BOOTSTRAP_ADMIN_EMAILS = ['forgiveme0999@gmail.com', 'swayampandey099@gmail.com'];
 export const BOOTSTRAP_ADMIN_EMAIL = BOOTSTRAP_ADMIN_EMAILS[0];
@@ -94,7 +95,14 @@ export function isMimeCompatibleWithCategory(mimeType: string, category: MediaCa
       normalized === 'application/ogg'
     );
   }
-  if (category === 'pdf') return normalized === 'application/pdf' || normalized === 'application/x-pdf';
+  if (category === 'pdf') {
+    return (
+      normalized === 'application/pdf' ||
+      normalized === 'application/x-pdf' ||
+      normalized === 'text/plain' ||
+      normalized.startsWith('text/plain;')
+    );
+  }
   return false;
 }
 

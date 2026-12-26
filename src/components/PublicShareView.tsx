@@ -89,7 +89,16 @@ export function PublicShareView({ token, onGoHome }: PublicShareViewProps) {
 
       <main className="flex-1 flex items-center justify-center p-6">
         {loading && (
-          <div className="w-full max-w-2xl h-64 rounded-2xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] animate-pulse" />
+          <div className="w-full max-w-2xl vv-skeleton-pallet rounded-3xl overflow-hidden" role="status" aria-label="Loading shared item">
+            <div className="w-full h-64 vv-skeleton rounded-none border-x-0 border-t-0" />
+            <div className="p-5 flex items-center justify-between gap-4">
+              <div className="space-y-2 flex-1">
+                <div className="h-4 w-48 rounded-full vv-skeleton" />
+                <div className="h-3 w-32 rounded-full vv-skeleton" />
+              </div>
+              <div className="h-9 w-24 rounded-full vv-skeleton" />
+            </div>
+          </div>
         )}
 
         {!loading && error && !data?.requiresPassword && (

@@ -32,6 +32,7 @@ import {
   sendProjectMessage,
 } from '../lib/marketplaceClient';
 import { formatBytes } from '../shared/mediaConfig';
+import { ListRowsSkeleton } from './SkeletonLoaders';
 import type {
   ClientProjectItem,
   CreativeServiceItem,
@@ -359,7 +360,7 @@ export function AdminCommercePanel({ initialTab = 'products' }: AdminCommercePan
           )}
 
           {loading ? (
-            <div className="h-24 rounded-2xl bg-white/50 animate-pulse" />
+            <ListRowsSkeleton count={3} />
           ) : products.length === 0 ? (
             <div className="clay-card rounded-2xl p-8 text-center text-sm text-slate-500">
               <ShoppingBag className="h-8 w-8 mx-auto mb-2 text-slate-300" />
@@ -380,7 +381,7 @@ export function AdminCommercePanel({ initialTab = 'products' }: AdminCommercePan
                       </span>
                     </div>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      {prod.category} · {prod.mediaKind} · File ID: {prod.deliveryFileId || 'none'}
+                      {prod.category} · {prod.mediaKind} · {prod.deliveryFileId ? 'File attached' : 'No file attached'}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -450,7 +451,7 @@ export function AdminCommercePanel({ initialTab = 'products' }: AdminCommercePan
           )}
 
           {loading ? (
-            <div className="h-24 rounded-2xl bg-white/50 animate-pulse" />
+            <ListRowsSkeleton count={3} />
           ) : services.length === 0 ? (
             <div className="clay-card rounded-2xl p-8 text-center text-sm text-slate-500">
               <Briefcase className="h-8 w-8 mx-auto mb-2 text-slate-300" />

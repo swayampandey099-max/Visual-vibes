@@ -373,7 +373,7 @@ export function ProtectedMediaStage({
             <div
               className={`w-full ${
                 compact ? 'aspect-[4/3]' : 'h-[58vh] max-w-3xl'
-              } rounded-lg bg-slate-200/40 dark:bg-[#171E30] animate-pulse`}
+              } rounded-lg vv-skeleton-dark`}
             />
           )}
           {imageError && (
@@ -766,7 +766,7 @@ export function ProtectedMediaStage({
       {mediaType === 'pdf' && (
         <div className={`relative w-full ${compact ? 'h-[420px]' : 'max-w-5xl h-[80vh]'}`}>
           {!pdfLoaded && (
-            <div className="absolute inset-0 rounded-lg bg-slate-200/40 dark:bg-[#171E30] animate-pulse pointer-events-none" />
+            <div className="absolute inset-0 rounded-lg vv-skeleton-dark pointer-events-none" />
           )}
           <iframe
             src={

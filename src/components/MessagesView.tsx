@@ -23,6 +23,7 @@ import type {
   UserProfile,
 } from '../types/models';
 import { useToast } from './ToastProvider';
+import { ListRowsSkeleton, MessagesThreadSkeleton } from './SkeletonLoaders';
 import { SlidingTabs } from './SlidingTabs';
 
 interface MessagesViewProps {
@@ -440,13 +441,8 @@ export function MessagesView({
               })
             )
           ) : loadingPeople ? (
-            <div className="p-4 space-y-3">
-              {[1, 2, 3].map((k) => (
-                <div
-                  key={k}
-                  className="h-14 rounded-lg bg-slate-100 dark:bg-[#171E30] animate-pulse"
-                />
-              ))}
+            <div className="p-3">
+              <ListRowsSkeleton count={3} compact />
             </div>
           ) : filteredPeople.length === 0 ? (
             <div className="p-8 text-center space-y-2">
@@ -539,10 +535,7 @@ export function MessagesView({
             {/* Message List */}
             <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
               {loadingMessages ? (
-                <div className="space-y-3">
-                  <div className="h-10 w-2/3 rounded-xl bg-slate-200/70 dark:bg-[#171E30] animate-pulse" />
-                  <div className="h-10 w-1/2 ml-auto rounded-xl bg-[#0891B2]/20 animate-pulse" />
-                </div>
+                <MessagesThreadSkeleton />
               ) : messages.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-center py-12 space-y-2">
                   <UserAvatar
