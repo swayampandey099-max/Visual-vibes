@@ -23,6 +23,7 @@ import type {
   UserProfile,
 } from '../types/models';
 import { useToast } from './ToastProvider';
+import { SlidingTabs } from './SlidingTabs';
 
 interface MessagesViewProps {
   profile: UserProfile;
@@ -329,37 +330,38 @@ export function MessagesView({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl clay-island border border-white/60">
-            <button
-              type="button"
-              onClick={() => setSidebarTab('chats')}
-              className={`py-2 text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-1.5 ${
-                sidebarTab === 'chats'
-                  ? 'clay-btn-surface text-[#0891B2] shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <MessageCircle className="h-3.5 w-3.5" />
-              <span>Chats</span>
-              {totalUnread > 0 && (
-                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#D96B0F] text-white tabular-nums shadow-xs">
-                  {totalUnread}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSidebarTab('people')}
-              className={`py-2 text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-1.5 ${
-                sidebarTab === 'people'
-                  ? 'clay-btn-surface text-[#0891B2] shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <Users className="h-3.5 w-3.5" />
-              <span>People ({people.length})</span>
-            </button>
-          </div>
+          <SlidingTabs
+            layoutId="messages-sidebar-pill"
+            variant="surface"
+            fullWidth
+            value={sidebarTab}
+            onChange={setSidebarTab}
+            options={[
+              {
+                id: 'chats',
+                label: (
+                  <>
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    <span>Chats</span>
+                    {totalUnread > 0 && (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#D96B0F] text-white tabular-nums shadow-xs">
+                        {totalUnread}
+                      </span>
+                    )}
+                  </>
+                ),
+              },
+              {
+                id: 'people',
+                label: (
+                  <>
+                    <Users className="h-3.5 w-3.5" />
+                    <span>People ({people.length})</span>
+                  </>
+                ),
+              },
+            ]}
+          />
         </div>
 
         <div className="flex-1 overflow-y-auto divide-y divide-[#E4E7EC]/70 dark:divide-[#1B2336]">

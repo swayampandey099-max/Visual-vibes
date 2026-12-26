@@ -3,6 +3,7 @@ import { signInWithPopup, signInWithRedirect } from 'firebase/auth';
 import { ArrowLeft, Info, Lock, ShieldCheck } from 'lucide-react';
 import { auth, ensureLocalAuthPersistence, googleProvider } from '../lib/firebase';
 import { BrandLogo } from './BrandLogo';
+import { SlidingTabs } from './SlidingTabs';
 
 interface AuthViewProps {
   initialMode?: 'signin' | 'register';
@@ -39,18 +40,13 @@ export function AuthView({ initialMode = 'signin', onBack, onSuccess }: AuthView
       } else if (code === 'auth/popup-closed-by-user') {
         setError('Sign-in window was closed before completing authentication.');
       } else if (code === 'auth/unauthorized-domain') {
-        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
-        setError(
-          `This domain (${host}) is not authorized for sign-in yet. Add it under Firebase Console → Authentication → Settings → Authorized domains.`
-        );
+        setError('Sign-in is not available from this link right now. Please try again later.');
       } else if (code === 'auth/operation-not-allowed') {
-        setError(
-          'Google Sign-In is disabled in Firebase Console. Enable Google under Authentication → Sign-in method.'
-        );
+        setError('Google Sign-In is currently unavailable. Please try again later.');
       } else if (code === 'auth/network-request-failed') {
-        setError('Network error while contacting Google Sign-In. Please check your connection and try again.');
+        setError('Connection issue while signing in. Please check your internet and try again.');
       } else {
-        setError(`Unable to sign in right now (${code || 'unknown error'}). Please try again.`);
+        setError('Unable to sign in right now. Please try again.');
       }
     } finally {
       setLoading(false);
@@ -86,25 +82,21 @@ export function AuthView({ initialMode = 'signin', onBack, onSuccess }: AuthView
             Access your private multimedia library and verified shared spaces.
           </p>
 
-          <div className="flex items-center gap-1.5 p-1.5 rounded-2xl clay-island border border-white/60 mb-6">
-            {(['signin', 'register', 'forgot'] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => {
-                  setMode(tab);
-                  setError('');
-                }}
-                className={`flex-1 py-1.5 text-xs font-semibold rounded-xl transition-all whitespace-nowrap cursor-pointer ${
-                  mode === tab
-                    ? 'clay-btn clay-btn-amber'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-                }`}
-              >
-                {tab === 'signin' ? 'Sign In' : tab === 'register' ? 'Register' : 'Recovery'}
-              </button>
-            ))}
-          </div>
+          <SlidingTabs
+            layoutId="auth-mode-pill"
+            fullWidth
+            className="mb-6"
+            value={mode}
+            onChange={(tab) => {
+              setMode(tab);
+              setError('');
+            }}
+            options={[
+              { id: 'signin', label: 'Sign In' },
+              { id: 'register', label: 'Register' },
+              { id: 'forgot', label: 'Recovery' },
+            ]}
+          />
 
           {error && (
             <div className="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 font-medium">
@@ -146,24 +138,24 @@ export function AuthView({ initialMode = 'signin', onBack, onSuccess }: AuthView
           </button>
 
           {mode !== 'signin' && (
-            <div className="mt-5 rounded-xl border border-slate-200 dark:border-[#232D45] bg-slate-50 dark:bg-[#0B0E17] p-4 flex gap-3">
-              <Info className="h-4 w-4 text-[#0891B2] dark:text-[#22D3EE] shrink-0 mt-0.5" />
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50/90 p-4 flex gap-3">
+              <Info className="h-4 w-4 text-[#0891B2] shrink-0 mt-0.5" />
+              <p className="text-xs text-slate-600 leading-relaxed">
                 {mode === 'register'
-                  ? 'Verified Google Sign-In is enabled immediately and provisions your account with email verification automatically. To offer standalone email/password sign-up, enable the Email/Password provider in Firebase Console Authentication settings.'
-                  : 'Accounts created with Google Sign-In recover passwords directly through Google Account Security. Once Email/Password authentication is enabled in Firebase Console, password reset emails can be triggered here.'}
+                  ? 'Sign up instantly with your Google account — no extra password needed.'
+                  : 'Recover access anytime through your Google Account security settings.'}
               </p>
             </div>
           )}
 
-          <div className="mt-6 pt-5 border-t border-slate-200 dark:border-[#232D45] flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+          <div className="mt-6 pt-5 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
             <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#0891B2] dark:text-[#22D3EE]" />
-              Verified email sessions
+              <ShieldCheck className="h-3.5 w-3.5 text-[#0891B2]" />
+              Private &amp; secure
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <Lock className="h-3.5 w-3.5 text-[#D96B0F] dark:text-[#F59E0B]" />
-              Zero plaintext passwords
+              <Lock className="h-3.5 w-3.5 text-[#D96B0F]" />
+              Instant Google Sign-In
             </span>
           </div>
         </div>

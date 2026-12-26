@@ -13,8 +13,8 @@ import {
 /**
  * OBJECT STORAGE ADAPTER.
  * Decouples binary media storage from database metadata documents.
- * Replace this local filesystem driver with an S3 / GCS / R2 driver without
- * changing upload handlers, permission checks, or Firestore schemas.
+ * Replace this local filesystem driver with a Supabase Storage driver without
+ * changing upload handlers, permission checks, or database schemas.
  */
 export interface ObjectStorageAdapter {
   readonly driverName: 'local-private-fs';
@@ -121,9 +121,12 @@ export class LocalObjectStorage implements ObjectStorageAdapter {
 
   createReadStream(
     storageKey: string,
-    options?: { start?: number; end?: number }
+    options?: { start?: number; end?: number; highWaterMark?: number }
   ): fs.ReadStream {
-    return fs.createReadStream(resolveSafeObjectPath(storageKey), options);
+    return fs.createReadStream(resolveSafeObjectPath(storageKey), {
+      highWaterMark: 1024 * 1024, // 1 MB smooth read buffer for large HD/4K video streams
+      ...options,
+    });
   }
 
   remove(storageKey: string): void {

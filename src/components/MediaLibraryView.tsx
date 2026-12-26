@@ -4,10 +4,6 @@ import {
   Compass,
   Download,
   Eye,
-  FileAudio,
-  FileImage,
-  FileText,
-  FileVideo,
   Folder,
   FolderInput,
   FolderPlus,
@@ -27,6 +23,7 @@ import {
 import { formatBytes } from '../shared/mediaConfig';
 import type { FolderItem, MediaFileItem } from '../types/models';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
+import { MediaThumbnail } from './MediaThumbnail';
 
 export type LibraryMode = 'all' | 'recent' | 'favourites' | 'trash';
 
@@ -362,14 +359,6 @@ export function MediaLibraryView({
   }
 
   const selectedFiles = filteredFiles.filter((f) => selectedIds.has(f.id));
-
-  function MediaIcon({ type, large = false }: { type: MediaFileItem['mediaType']; large?: boolean }) {
-    const cls = large ? 'h-7 w-7' : 'h-4 w-4';
-    if (type === 'image') return <FileImage className={`${cls} text-[#0891B2] dark:text-[#22D3EE]`} />;
-    if (type === 'video') return <FileVideo className={`${cls} text-[#D96B0F] dark:text-[#F59E0B]`} />;
-    if (type === 'audio') return <FileAudio className={`${cls} text-emerald-600 dark:text-emerald-400`} />;
-    return <FileText className={`${cls} text-slate-500 dark:text-slate-400`} />;
-  }
 
   const pageTitle =
     mode === 'trash'
@@ -827,12 +816,15 @@ export function MediaLibraryView({
                 <button
                   type="button"
                   onClick={() => onPreview(file, filteredFiles)}
-                  className="relative w-full aspect-[16/10] bg-[#F1F3F6] dark:bg-[#0B0E17] flex flex-col items-center justify-center gap-2 border-b border-[#E4E7EC] dark:border-[#1B2336]"
+                  className="relative w-full aspect-[16/10] bg-slate-100 border-b border-slate-200/70 block overflow-hidden group cursor-pointer"
                 >
-                  <MediaIcon type={file.mediaType} large />
-                  <span className="text-xs font-medium uppercase text-slate-500 dark:text-slate-400">
-                    {file.extension.replace('.', '')}
-                  </span>
+                  <MediaThumbnail
+                    fileId={file.id}
+                    mediaType={file.mediaType}
+                    name={file.name}
+                    extension={file.extension}
+                    className="h-full w-full transition-transform duration-300 group-hover:scale-[1.03]"
+                  />
                 </button>
                 <div className="p-3.5">
                   <div className="flex items-start justify-between gap-2">
@@ -997,9 +989,15 @@ export function MediaLibraryView({
                     <button
                       type="button"
                       onClick={() => onPreview(file, filteredFiles)}
-                      className="inline-flex items-center gap-2.5 font-medium text-[#14171F] dark:text-[#EDF0F5] hover:text-[#0891B2] dark:hover:text-[#22D3EE]"
+                      className="inline-flex items-center gap-3 font-medium text-[#14171F] hover:text-[#0891B2] cursor-pointer"
                     >
-                      <MediaIcon type={file.mediaType} />
+                      <MediaThumbnail
+                        fileId={file.id}
+                        mediaType={file.mediaType}
+                        name={file.name}
+                        className="h-10 w-14 rounded-lg shrink-0 border border-slate-200/70"
+                        compact
+                      />
                       <span className="truncate max-w-[260px]">{file.name}</span>
                     </button>
                   </td>

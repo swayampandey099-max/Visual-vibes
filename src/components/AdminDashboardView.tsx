@@ -29,6 +29,8 @@ import type {
   UserProfile,
 } from '../types/models';
 import { useToast } from './ToastProvider';
+import { SlidingTabs } from './SlidingTabs';
+import { AdminCommercePanel } from './AdminCommercePanel';
 
 interface AdminDashboardViewProps {
   currentAdminEmail: string;
@@ -36,7 +38,7 @@ interface AdminDashboardViewProps {
 
 export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProps) {
   const { notify } = useToast();
-  const [tab, setTab] = useState<'overview' | 'users' | 'reports' | 'audit' | 'backups' | 'settings'>('overview');
+  const [tab, setTab] = useState<'overview' | 'commerce' | 'users' | 'reports' | 'audit' | 'backups' | 'settings'>('overview');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -47,7 +49,6 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
   const [serverMetrics, setServerMetrics] = useState<AdminServerMetrics | null>(null);
   const [settings, setSettings] = useState<PlatformSettingItem | null>(null);
   const [snapshots, setSnapshots] = useState<BackupSnapshotSummary[]>([]);
-  const [storageDriver, setStorageDriver] = useState('local-private-fs');
   const [backupBusy, setBackupBusy] = useState(false);
 
   const [quotaGbInput, setQuotaGbInput] = useState('2');
@@ -69,23 +70,26 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
     setLoading(true);
     setError('');
     try {
-      const [u, m, r, a, srv, cfg, bkp] = await Promise.all([
+      const [u, m, r, a, srvResult, cfg, bkp] = await Promise.all([
         adminListUsers(),
         adminListAllMedia(),
         adminListReports(),
         adminListAuditLogs(),
-        fetchAdminServerMetrics(),
+        fetchAdminServerMetrics().then(
+          (data) => ({ data, error: '' }),
+          (e: unknown) => ({ data: null, error: e instanceof Error ? e.message : 'Media storage server is currently unreachable.' })
+        ),
         getPlatformSettings(),
-        fetchAdminBackups().catch(() => ({ driver: 'local-private-fs', snapshots: [] })),
+        fetchAdminBackups().catch(() => ({ driver: '', snapshots: [] })),
       ]);
       setUsers(u);
       setAllMedia(m);
       setReports(r);
       setAuditLogs(a);
-      setServerMetrics(srv);
+      setServerMetrics(srvResult.data);
+      if (srvResult.error) setError(srvResult.error);
       setSettings(cfg);
       setSnapshots(bkp.snapshots);
-      setStorageDriver(bkp.driver);
       setQuotaGbInput(String(Math.round((cfg.defaultQuotaBytes / (1024 * 1024 * 1024)) * 10) / 10));
       setMaxFileMbInput(String(Math.round(cfg.maxFileSizeBytes / (1024 * 1024))));
     } catch (err) {
@@ -107,17 +111,6 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
       await loadAll();
     } catch {
       notify('Could not update account status', 'error');
-    }
-  }
-
-  async function handleToggleCanPost(user: UserProfile) {
-    const nextCanPost = !user.canPost;
-    try {
-      await adminUpdateUser(user.uid, { canPost: nextCanPost });
-      notify(`Posting access ${nextCanPost ? 'granted (Approved)' : 'revoked'}`, 'success', user.email);
-      await loadAll();
-    } catch {
-      notify('Could not update posting access', 'error');
     }
   }
 
@@ -256,22 +249,23 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl clay-island border border-white/60 w-fit">
-        {(['overview', 'users', 'reports', 'audit', 'backups', 'settings'] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => setTab(t)}
-            className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl transition-all whitespace-nowrap cursor-pointer ${
-              tab === t
-                ? 'clay-btn clay-btn-amber'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-            }`}
-          >
-            {t === 'reports' ? `Reports (${openReportsCount})` : t.charAt(0).toUpperCase() + t.slice(1)}
-          </button>
-        ))}
-      </div>
+      <SlidingTabs
+        layoutId="admin-console-pill"
+        value={tab}
+        onChange={setTab}
+        className="overflow-x-auto max-w-full"
+        options={[
+          { id: 'overview', label: 'Overview' },
+          { id: 'commerce', label: 'Marketplace & Work' },
+          { id: 'users', label: 'Users' },
+          { id: 'reports', label: `Reports (${openReportsCount})` },
+          { id: 'audit', label: 'Audit' },
+          { id: 'backups', label: 'Backups' },
+          { id: 'settings', label: 'Settings' },
+        ]}
+      />
+
+      {tab === 'commerce' && <AdminCommercePanel />}
 
       {error && (
         <div className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 p-4 flex items-center gap-3 text-sm text-rose-700 dark:text-rose-300">
@@ -285,9 +279,9 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {[
               { label: 'Registered users', value: String(users.length), sub: `${users.filter((u) => u.status === 'active').length} active` },
-              { label: 'Total files', value: String(allMedia.length), sub: `${serverMetrics?.totalObjects ?? 0} binary objects` },
+              { label: 'Total files', value: String(allMedia.length), sub: `${serverMetrics?.totalObjects ?? 0} uploaded items` },
               { label: 'Storage stored', value: formatBytes(Math.max(totalBytesFromDb, serverMetrics?.totalBytesStored ?? 0)), sub: `${serverMetrics?.activeShareLinks ?? 0} active links` },
-              { label: 'Open reports', value: String(openReportsCount), sub: `${serverMetrics?.quarantinedCount ?? 0} quarantined · ${serverMetrics?.uploadsRejected ?? 0} rejected` },
+              { label: 'Open reports', value: String(openReportsCount), sub: `${serverMetrics?.quarantinedCount ?? 0} flagged · ${serverMetrics?.uploadsRejected ?? 0} blocked` },
             ].map((stat) => (
               <div
                 key={stat.label}
@@ -301,10 +295,10 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
           </div>
 
           <section className="clay-card rounded-3xl border border-white/60 p-6 shadow-lg">
-            <h2 className="text-sm font-bold text-slate-900 mb-4">Recent server security events</h2>
+            <h2 className="text-sm font-bold text-slate-900 mb-4">Recent security activity</h2>
             {!serverMetrics || serverMetrics.recentEvents.length === 0 ? (
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                No security events recorded on the media server yet.
+                No security activity recorded yet.
               </p>
             ) : (
               <div className="divide-y divide-slate-100 dark:divide-[#1B2336]">
@@ -356,14 +350,6 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
                     {formatBytes(u.storageUsedBytes)} / {formatBytes(u.storageQuotaBytes)}
                   </td>
                   <td className="py-3 px-4 text-right space-x-3 whitespace-nowrap">
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleCanPost(u)}
-                      className={`text-xs font-medium hover:underline ${u.canPost ? 'text-emerald-600 font-semibold' : 'text-slate-500'}`}
-                      title="Toggle user posting approval"
-                    >
-                      {u.canPost ? 'Post: Approved' : 'Post: Locked'}
-                    </button>
                     <button
                       type="button"
                       onClick={() => openQuotaModal(u)}
@@ -470,9 +456,9 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
         <div className="space-y-6">
           <section className="rounded-xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] p-6 space-y-4">
             <div>
-              <h2 className="text-sm font-semibold">Backups & migration-ready exports</h2>
+              <h2 className="text-sm font-semibold">Backups &amp; exports</h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Media binaries remain stored separately in object storage ({storageDriver}). Exports contain portable JSON schemas with ISO-8601 timestamps, stable IDs, and SHA-256 checksums without exposing share passwords or tokens.
+                Save or download a copy of your gallery records and file listings.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
@@ -492,7 +478,7 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
                 className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium border border-slate-300 dark:border-[#232D45] rounded-lg hover:bg-slate-100 dark:hover:bg-[#171E30] disabled:opacity-60"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span>Export Database JSON</span>
+                <span>Export Library Data</span>
               </button>
               <button
                 type="button"
@@ -501,18 +487,18 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
                 className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium border border-slate-300 dark:border-[#232D45] rounded-lg hover:bg-slate-100 dark:hover:bg-[#171E30] disabled:opacity-60"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span>Export Storage JSON</span>
+                <span>Export Media Index</span>
               </button>
             </div>
           </section>
 
           <section className="rounded-xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] overflow-x-auto">
             <div className="px-4 py-3 border-b border-slate-200 dark:border-[#232D45]">
-              <h3 className="text-xs font-semibold">Rotating server metadata snapshots (last 14 kept)</h3>
+              <h3 className="text-xs font-semibold">Saved backups (last 14 kept)</h3>
             </div>
             {snapshots.length === 0 ? (
               <p className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                No snapshots created yet.
+                No backups saved yet.
               </p>
             ) : (
               <table className="w-full text-left text-xs">
@@ -520,9 +506,8 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
                   <tr className="border-b border-slate-200 dark:border-[#232D45] text-slate-500 dark:text-slate-400">
                     <th className="py-3 px-4 font-medium">Snapshot</th>
                     <th className="py-3 px-4 font-medium">Reason</th>
-                    <th className="py-3 px-4 font-medium text-right">Objects</th>
+                    <th className="py-3 px-4 font-medium text-right">Items</th>
                     <th className="py-3 px-4 font-medium text-right">Size</th>
-                    <th className="py-3 px-4 font-medium">Checksum</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-[#1B2336]">
@@ -537,9 +522,6 @@ export function AdminDashboardView({ currentAdminEmail }: AdminDashboardViewProp
                       <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{snap.reason}</td>
                       <td className="py-3 px-4 text-right tabular-nums">{snap.objectCount}</td>
                       <td className="py-3 px-4 text-right tabular-nums">{formatBytes(snap.sizeBytes)}</td>
-                      <td className="py-3 px-4 font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                        {snap.checksumSha256 ? `${snap.checksumSha256.slice(0, 14)}…` : '—'}
-                      </td>
                     </tr>
                   ))}
                 </tbody>

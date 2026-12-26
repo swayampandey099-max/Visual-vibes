@@ -75,18 +75,28 @@ export function ProtectedMediaStage({
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [bufferedEnd, setBufferedEnd] = useState(0);
+  const [buffering, setBuffering] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [streamNonce, setStreamNonce] = useState(0);
+  const resumeAtRef = useRef(0);
+  const retryCountRef = useRef(0);
 
   // Reset playback and error state whenever media source changes
   useEffect(() => {
     setPlaying(false);
     setCurrentTime(0);
     setDuration(0);
+    setBufferedEnd(0);
+    setBuffering(false);
     setPlaybackRate(1);
     setMediaError('');
     setImageError('');
     setImageReady(false);
     setPdfLoaded(false);
+    setStreamNonce(0);
+    resumeAtRef.current = 0;
+    retryCountRef.current = 0;
   }, [src, mediaType, protectedView]);
 
   // Render protected images directly onto a watermarked canvas (no saveable <img src>)
@@ -452,31 +462,74 @@ export function ProtectedMediaStage({
             </div>
           ) : (
             <video
+              key={`${src}#${streamNonce}`}
               ref={videoRef}
               src={src}
               playsInline
-              preload="metadata"
+              preload={compact ? 'metadata' : 'auto'}
               controls={!protectedView}
               controlsList="nodownload noremoteplayback"
               disablePictureInPicture={protectedView}
               disableRemotePlayback={protectedView}
-              onPlay={() => setPlaying(true)}
+              onPlay={() => {
+                setPlaying(true);
+                setBuffering(false);
+              }}
+              onPlaying={() => setBuffering(false)}
+              onCanPlay={() => setBuffering(false)}
+              onWaiting={() => setBuffering(true)}
+              onStalled={() => setBuffering(true)}
               onPause={() => setPlaying(false)}
-              onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+              onProgress={(e) => {
+                const v = e.currentTarget;
+                if (v.buffered.length > 0) {
+                  setBufferedEnd(v.buffered.end(v.buffered.length - 1));
+                }
+              }}
+              onTimeUpdate={(e) => {
+                setCurrentTime(e.currentTarget.currentTime);
+                resumeAtRef.current = e.currentTarget.currentTime;
+              }}
               onLoadedMetadata={(e) => {
-                setDuration(e.currentTarget.duration);
-                e.currentTarget.volume = volume;
-                e.currentTarget.playbackRate = playbackRate;
+                const v = e.currentTarget;
+                setDuration(v.duration);
+                v.volume = volume;
+                v.playbackRate = playbackRate;
+                if (resumeAtRef.current > 0.5 && resumeAtRef.current < (v.duration || Infinity)) {
+                  v.currentTime = resumeAtRef.current;
+                  v.play().catch(() => undefined);
+                }
               }}
               onError={() => {
+                setBuffering(false);
+                // Automatically reconnect and resume from exact timestamp on transient stream fluctuations
+                if (retryCountRef.current < 2 && src && !src.startsWith('blob:')) {
+                  retryCountRef.current += 1;
+                  window.setTimeout(() => {
+                    setStreamNonce((n) => n + 1);
+                  }, 500 * retryCountRef.current);
+                  return;
+                }
                 setPlaying(false);
                 setMediaError('Video stream interrupted or expired.');
               }}
-              onEnded={() => setPlaying(false)}
+              onEnded={() => {
+                setPlaying(false);
+                setBuffering(false);
+              }}
               className={`vv-protected-media w-full ${
                 compact ? 'max-h-[500px]' : 'max-h-[72vh]'
               } bg-black`}
             />
+          )}
+
+          {buffering && !mediaError && (
+            <div className="pointer-events-none absolute inset-0 bottom-12 z-10 flex items-center justify-center">
+              <div className="px-3.5 py-2 rounded-full bg-black/55 border border-white/20 backdrop-blur-md text-xs font-medium text-white flex items-center gap-2">
+                <RotateCw className="h-3.5 w-3.5 animate-spin text-[#22D3EE]" />
+                <span>Buffering…</span>
+              </div>
+            </div>
           )}
 
           {protectedView && !mediaError && (
@@ -519,16 +572,26 @@ export function ProtectedMediaStage({
                   {formatDuration(currentTime)}
                 </span>
 
-                <input
-                  type="range"
-                  min={0}
-                  max={duration || 1}
-                  step={0.1}
-                  value={Math.min(currentTime, duration || 1)}
-                  onChange={(e) => handleSeek(videoRef.current, Number(e.target.value))}
-                  aria-label="Seek video"
-                  className="flex-1 h-1 accent-[#D96B0F] cursor-pointer"
-                />
+                <div className="relative flex-1 h-2 flex items-center">
+                  <div className="w-full h-1 rounded-full bg-white/15 overflow-hidden">
+                    <div
+                      className="h-full bg-white/35 transition-all duration-300"
+                      style={{
+                        width: `${duration > 0 ? Math.min(100, (bufferedEnd / duration) * 100) : 0}%`,
+                      }}
+                    />
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={duration || 1}
+                    step={0.1}
+                    value={Math.min(currentTime, duration || 1)}
+                    onChange={(e) => handleSeek(videoRef.current, Number(e.target.value))}
+                    aria-label="Seek video"
+                    className="absolute inset-0 w-full h-full opacity-90 accent-[#D96B0F] cursor-pointer bg-transparent"
+                  />
+                </div>
 
                 <span className="font-mono text-[11px] tabular-nums text-slate-400 shrink-0">
                   {formatDuration(duration)}

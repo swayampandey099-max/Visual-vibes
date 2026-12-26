@@ -18,6 +18,7 @@ import {
 } from '../services/database';
 import type { MediaFileItem, SharedLinkItem, SharingPermissionItem } from '../types/models';
 import { useToast } from './ToastProvider';
+import { SlidingTabs } from './SlidingTabs';
 
 interface ShareModalProps {
   file: MediaFileItem | null;
@@ -245,32 +246,32 @@ export function ShareModal({
         </div>
 
         <div className="px-6 pt-5">
-          <div className="flex items-center gap-1.5 p-1.5 rounded-2xl clay-island border border-white/60">
-            <button
-              type="button"
-              onClick={() => setTab('public')}
-              className={`flex-1 inline-flex items-center justify-center gap-2 py-2 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
-                tab === 'public'
-                  ? 'clay-btn clay-btn-amber'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-              }`}
-            >
-              <Link2 className="h-3.5 w-3.5" />
-              <span>Public Links ({fileLinks.filter((l) => !l.isRevoked).length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('private')}
-              className={`flex-1 inline-flex items-center justify-center gap-2 py-2 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
-                tab === 'private'
-                  ? 'clay-btn clay-btn-amber'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-              }`}
-            >
-              <UserPlus className="h-3.5 w-3.5" />
-              <span>Private Access ({filePerms.length})</span>
-            </button>
-          </div>
+          <SlidingTabs
+            layoutId="share-modal-pill"
+            fullWidth
+            value={tab}
+            onChange={setTab}
+            options={[
+              {
+                id: 'public',
+                label: (
+                  <>
+                    <Link2 className="h-3.5 w-3.5" />
+                    <span>Public Links ({fileLinks.filter((l) => !l.isRevoked).length})</span>
+                  </>
+                ),
+              },
+              {
+                id: 'private',
+                label: (
+                  <>
+                    <UserPlus className="h-3.5 w-3.5" />
+                    <span>Private Access ({filePerms.length})</span>
+                  </>
+                ),
+              },
+            ]}
+          />
         </div>
 
         <div className="p-6 max-h-[65vh] overflow-y-auto space-y-6">

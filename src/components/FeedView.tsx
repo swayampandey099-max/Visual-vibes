@@ -54,8 +54,10 @@ import type {
   PublicProfileItem,
   UserProfile,
 } from '../types/models';
+import { MediaThumbnail } from './MediaThumbnail';
 import { ProtectedMediaStage } from './ProtectedMediaStage';
 import { useToast } from './ToastProvider';
+import { SlidingTabs } from './SlidingTabs';
 
 interface FeedViewProps {
   profile: UserProfile;
@@ -217,7 +219,7 @@ function ExploreGridTile({
         </>
       ) : previewUrl && post.mediaType === 'video' ? (
         <video
-          src={previewUrl}
+          src={previewUrl.startsWith('blob:') ? previewUrl : `${previewUrl}#t=0.5`}
           muted
           playsInline
           preload="metadata"
@@ -641,12 +643,26 @@ export function FeedView({
   const [composerMode, setComposerMode] = useState<'upload' | 'library'>('upload');
   const [selectedFileId, setSelectedFileId] = useState('');
   const [directFile, setDirectFile] = useState<File | null>(null);
+  const [directPreviewUrl, setDirectPreviewUrl] = useState('');
   const [caption, setCaption] = useState('');
   const [tagsInput, setTagsInput] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
+  useEffect(() => {
+    if (!directFile || (!directFile.type.startsWith('image/') && !directFile.type.startsWith('video/'))) {
+      setDirectPreviewUrl('');
+      return;
+    }
+    const url = URL.createObjectURL(directFile);
+    setDirectPreviewUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [directFile]);
+
   const readyFiles = userFiles.filter((f) => !f.isTrashed && f.status === 'ready');
+  const selectedLibraryFile = readyFiles.find((f) => f.id === selectedFileId) || null;
 
   const loadFeed = useCallback(async () => {
     setLoading(true);
@@ -995,38 +1011,23 @@ export function FeedView({
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             {isAdmin
-              ? 'Publish photos, videos, audio, and PDFs with unlimited size to the community gallery.'
+              ? 'Publish photos, videos (up to 10 GB), audio, and PDFs to the community gallery.'
               : 'Browse photos, videos, audio, and PDFs published by the gallery admin.'}
           </p>
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
-          <div className="flex items-center p-1 rounded-xl clay-island border border-white/60">
-            <button
-              type="button"
-              onClick={() => setLayout('grid')}
-              aria-label="Gallery grid view"
-              className={`p-1.5 rounded-lg transition-all ${
-                layout === 'grid'
-                  ? 'clay-btn-surface text-slate-900 font-semibold shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <LayoutGrid className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setLayout('feed')}
-              aria-label="Feed stream view"
-              className={`p-1.5 rounded-lg transition-all ${
-                layout === 'feed'
-                  ? 'clay-btn-surface text-slate-900 font-semibold shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <Rows3 className="h-4 w-4" />
-            </button>
-          </div>
+          <SlidingTabs
+            layoutId="feed-layout-pill"
+            variant="surface"
+            size="sm"
+            value={layout}
+            onChange={setLayout}
+            options={[
+              { id: 'grid', ariaLabel: 'Gallery grid view', label: <LayoutGrid className="h-4 w-4" /> },
+              { id: 'feed', ariaLabel: 'Feed stream view', label: <Rows3 className="h-4 w-4" /> },
+            ]}
+          />
 
           {isAdmin && (
             <button
@@ -1103,22 +1104,13 @@ export function FeedView({
       {/* Category tabs & search */}
       {posts.length > 0 && (
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 p-1.5 rounded-2xl clay-island border border-white/60 overflow-x-auto w-fit max-w-full">
-            {filterTabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setFilterTab(t.id)}
-                className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl transition-all whitespace-nowrap cursor-pointer ${
-                  filterTab === t.id
-                    ? 'clay-btn clay-btn-amber'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <SlidingTabs
+            layoutId="feed-category-pill"
+            value={filterTab}
+            onChange={setFilterTab}
+            className="overflow-x-auto"
+            options={filterTabs}
+          />
 
           <div className="flex items-center gap-2 flex-wrap">
             {selectedTag && (
@@ -1358,9 +1350,28 @@ export function FeedView({
                     className="w-full rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-xs text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-[#D96B0F] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-[#BE5B09]"
                   />
                   {directFile && (
-                    <p className="mt-1.5 text-xs text-slate-500 truncate">
-                      Selected: {directFile.name} ({formatBytes(directFile.size)})
-                    </p>
+                    <div className="mt-2.5 space-y-2">
+                      {directPreviewUrl && directFile.type.startsWith('image/') && (
+                        <img
+                          src={directPreviewUrl}
+                          alt={directFile.name}
+                          className="w-full h-44 object-cover rounded-xl border border-slate-200"
+                        />
+                      )}
+                      {directPreviewUrl && directFile.type.startsWith('video/') && (
+                        <video
+                          src={directPreviewUrl}
+                          muted
+                          controls
+                          playsInline
+                          preload="metadata"
+                          className="w-full h-44 object-cover rounded-xl bg-black border border-slate-200"
+                        />
+                      )}
+                      <p className="text-xs text-slate-500 truncate">
+                        Selected: {directFile.name} ({formatBytes(directFile.size)})
+                      </p>
+                    </div>
                   )}
                 </div>
               ) : readyFiles.length === 0 ? (
@@ -1380,8 +1391,8 @@ export function FeedView({
                   </button>
                 </div>
               ) : (
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                <div className="space-y-2.5">
+                  <label className="block text-xs font-medium text-slate-700">
                     Select media from your library
                   </label>
                   <select
@@ -1396,6 +1407,15 @@ export function FeedView({
                       </option>
                     ))}
                   </select>
+                  {selectedLibraryFile && (
+                    <MediaThumbnail
+                      fileId={selectedLibraryFile.id}
+                      mediaType={selectedLibraryFile.mediaType}
+                      name={selectedLibraryFile.name}
+                      extension={selectedLibraryFile.extension}
+                      className="w-full h-44 rounded-xl border border-slate-200"
+                    />
+                  )}
                 </div>
               )}
 
@@ -1457,7 +1477,13 @@ export function FeedView({
                   }
                   className="clay-btn clay-btn-amber px-5 py-2 text-xs font-semibold text-white rounded-xl disabled:opacity-60 cursor-pointer shadow-md"
                 >
-                  {publishing ? 'Publishing...' : 'Publish to Gallery'}
+                  {publishing
+                    ? 'Publishing...'
+                    : (composerMode === 'upload'
+                        ? directFile?.type.startsWith('video/')
+                        : selectedLibraryFile?.mediaType === 'video')
+                    ? 'Publish Video to Feed'
+                    : 'Publish to Feed'}
                 </button>
               </div>
             </form>

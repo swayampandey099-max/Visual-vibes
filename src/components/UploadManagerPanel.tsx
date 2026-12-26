@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useRef, useState, type DragEvent } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
-  Info,
   Pause,
   Play,
   RotateCcw,
@@ -10,7 +9,6 @@ import {
   UploadCloud,
   X,
 } from 'lucide-react';
-import { probeBackendHealth } from '../lib/apiClient';
 import {
   ACCEPT_ATTRIBUTE,
   UPLOAD_LIMITS_SUMMARY,
@@ -53,17 +51,6 @@ export function UploadManagerPanel({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [validationMsg, setValidationMsg] = useState('');
-  const [backendOnline, setBackendOnline] = useState<boolean>(true);
-
-  useEffect(() => {
-    let active = true;
-    probeBackendHealth().then((ok) => {
-      if (active) setBackendOnline(ok);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   function validateAndSend(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
@@ -112,10 +99,10 @@ export function UploadManagerPanel({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Upload Manager
+            Upload Media
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 tabular-nums">
-            Unlimited admin storage · {formatBytes(usedBytes)} uploaded
+            Drop multiple photos, MP4 videos, audio, or PDFs · {formatBytes(usedBytes)} uploaded
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -177,20 +164,11 @@ export function UploadManagerPanel({
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="px-5 py-2.5 text-sm font-semibold text-white bg-[#D96B0F] hover:bg-[#BE5B09] rounded-lg transition-colors whitespace-nowrap"
+          className="clay-btn clay-btn-amber px-6 py-2.5 text-sm font-semibold whitespace-nowrap"
         >
           Choose Files
         </button>
       </div>
-
-      {!backendOnline && (
-        <div className="rounded-xl border border-sky-300/60 dark:border-sky-800/60 bg-sky-50/90 dark:bg-sky-950/30 px-4 py-3 text-xs text-sky-900 dark:text-sky-200 flex items-start gap-2.5">
-          <Info className="h-4 w-4 shrink-0 mt-0.5 text-[#0891B2] dark:text-[#22D3EE]" />
-          <span>
-            Static preview mode active: uploads are stored safely in this browser so you can preview and post to your feed right away. For cross-device streaming and public share links, open the live Workspace URL or publish the full-stack app.
-          </span>
-        </div>
-      )}
 
       {validationMsg && (
         <div className="rounded-xl border border-amber-300/70 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2.5">

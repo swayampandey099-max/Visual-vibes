@@ -623,24 +623,7 @@ export interface AdminServerMetrics {
 export async function fetchAdminServerMetrics(): Promise<AdminServerMetrics> {
   const hasBackend = await probeBackendHealth();
   if (!hasBackend) {
-    return {
-      totalObjects: 0,
-      totalBytesStored: 0,
-      activeShareLinks: 0,
-      activePrivateShares: 0,
-      activeChunkUploads: 0,
-      uploadsRejected: 0,
-      quarantinedCount: 0,
-      rateLimitHits: 0,
-      recentEvents: [
-        {
-          id: 'static-preview',
-          timestamp: new Date().toISOString(),
-          type: 'info',
-          summary: 'Running in browser-local preview mode without the Express storage server.',
-        },
-      ],
-    };
+    throw new Error('Media storage server is currently unreachable.');
   }
   const res = await fetch('/api/admin/metrics', {
     headers: await getAuthHeaders(),

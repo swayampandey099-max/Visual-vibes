@@ -6,13 +6,24 @@ import helmet from 'helmet';
 import { z } from 'zod';
 import { createServer as createViteServer } from 'vite';
 import {
-  isAdminEmail,
+  DEFAULT_MAX_FILE_SIZE_BYTES,
   UPLOAD_CHUNK_SIZE_BYTES,
+  formatBytes,
   getFormatByExtension,
+  getMaxFileSizeBytes,
   isMimeCompatibleWithCategory,
   sanitizeDisplayFileName,
+  type MediaCategory,
 } from './src/shared/mediaConfig.ts';
 import { createObjectStorageKey, createStableId } from './src/shared/ids.ts';
+import { redisCache } from './server/adapters/redisCache.ts';
+import { compressionMiddleware } from './server/adapters/compression.ts';
+import { getLoadBalancerStatus, loadBalancerMiddleware } from './server/adapters/loadBalancer.ts';
+import { inspectSupabaseStorageConfiguration } from './server/adapters/supabaseStorage.ts';
+import {
+  registerMarketplaceAndServiceRoutes,
+  warmPublicCatalogCaches,
+} from './server/marketplaceRoutes.ts';
 import {
   createRateLimiter,
   createSignedMediaToken,
@@ -77,22 +88,79 @@ const MEDIA_SIGNING_SECRET = resolveSigningSecret();
 ensureStorageDirs();
 startAutomatedBackupSchedule();
 
+function resolveConfiguredMaxBytes(category: MediaCategory): number {
+  const envMb =
+    category === 'image'
+      ? Number(process.env.MAX_IMAGE_UPLOAD_SIZE_MB)
+      : category === 'video'
+      ? Number(process.env.MAX_VIDEO_UPLOAD_SIZE_MB)
+      : Number(process.env.MAX_OTHER_UPLOAD_SIZE_MB);
+  if (Number.isFinite(envMb) && envMb > 0) {
+    return Math.min(Math.round(envMb * 1024 * 1024), 50 * 1024 ** 3);
+  }
+  return getMaxFileSizeBytes(category);
+}
+
+const MAX_UPLOAD_CEILING_BYTES = Math.max(
+  DEFAULT_MAX_FILE_SIZE_BYTES,
+  resolveConfiguredMaxBytes('image'),
+  resolveConfiguredMaxBytes('video'),
+  resolveConfiguredMaxBytes('audio')
+);
+
+const ALLOWED_APP_HOSTS = new Set<string>();
+if (process.env.APP_URL) {
+  try {
+    ALLOWED_APP_HOSTS.add(new URL(process.env.APP_URL).host.toLowerCase());
+  } catch {
+    // ignore invalid APP_URL at boot
+  }
+}
+
+function isAllowedOriginHost(candidateHost: string, requestHost: string): boolean {
+  const normCandidate = candidateHost.toLowerCase().trim();
+  const normRequest = requestHost.toLowerCase().trim();
+  if (!normCandidate) return false;
+  if (normRequest && normCandidate === normRequest) return true;
+  return ALLOWED_APP_HOSTS.has(normCandidate);
+}
+
+function logEvent(level: 'info' | 'warn' | 'error', event: string, meta?: Record<string, unknown>) {
+  const entry = {
+    ts: new Date().toISOString(),
+    level,
+    event,
+    ...(meta || {}),
+  };
+  if (level === 'error') {
+    console.error(JSON.stringify(entry));
+  } else {
+    console.log(JSON.stringify(entry));
+  }
+}
+
 // ---------------------------------------------------------------------------
-// Rate limiters (sliding window)
+// Rate limiters (Upstash Redis distributed when configured, memory fallback)
 // ---------------------------------------------------------------------------
-const generalLimiter = createRateLimiter(600, 60_000);
-const streamLimiter = createRateLimiter(3000, 60_000);
-const uploadLimiter = createRateLimiter(1500, 60_000);
-const shareVerifyLimiter = createRateLimiter(25, 60_000);
+const generalLimiter = { max: 600, windowSec: 60, fallback: createRateLimiter(600, 60_000) };
+const streamLimiter = { max: 3000, windowSec: 60, fallback: createRateLimiter(3000, 60_000) };
+const uploadLimiter = { max: 1500, windowSec: 60, fallback: createRateLimiter(1500, 60_000) };
+const shareVerifyLimiter = { max: 25, windowSec: 60, fallback: createRateLimiter(25, 60_000) };
 
 function applyRateLimit(
-  limiter: ReturnType<typeof createRateLimiter>,
+  limiter: { max: number; windowSec: number; fallback: ReturnType<typeof createRateLimiter> },
   label: string
 ) {
-  return (req: AuthedRequest, res: Response, next: NextFunction): void => {
+  return async (req: AuthedRequest, res: Response, next: NextFunction): Promise<void> => {
     const key = `${label}:${req.user?.uid || req.ip || 'unknown'}`;
-    const result = limiter.check(key);
-    if (!result.allowed) {
+    let allowed = true;
+    try {
+      const result = await redisCache.checkRateLimit(key, limiter.max, limiter.windowSec);
+      allowed = result.allowed;
+    } catch {
+      allowed = limiter.fallback.check(key).allowed;
+    }
+    if (!allowed) {
       const state = loadMetaState();
       state.stats.rateLimitHits += 1;
       recordSecurityEvent(state, {
@@ -156,6 +224,8 @@ app.use(
     referrerPolicy: { policy: 'no-referrer' },
   })
 );
+app.use(compressionMiddleware);
+app.use(loadBalancerMiddleware);
 
 // Same-origin / explicit host CORS check on API routes (no wildcard on authed endpoints)
 app.use('/api', (req: Request, res: Response, next: NextFunction) => {
@@ -165,7 +235,7 @@ app.use('/api', (req: Request, res: Response, next: NextFunction) => {
   if (origin && host) {
     try {
       const originHost = new URL(origin).host;
-      if (originHost === host || originHost.endsWith('.run.app')) {
+      if (isAllowedOriginHost(originHost, host)) {
         res.setHeader('Access-Control-Allow-Origin', origin);
         res.setHeader('Vary', 'Origin');
         res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
@@ -255,7 +325,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
 const initUploadSchema = z.object({
   fileName: z.string().min(1).max(200),
   mimeType: z.string().min(1).max(120),
-  sizeBytes: z.number().int().positive(),
+  sizeBytes: z.number().int().positive().max(MAX_UPLOAD_CEILING_BYTES),
 });
 
 app.post(
@@ -295,7 +365,21 @@ app.post(
       });
       return;
     }
-    // No upload size cap for admin gallery uploads; chunks stream to disk incrementally.
+    const categoryCap = resolveConfiguredMaxBytes(format.category);
+    if (sizeBytes > categoryCap) {
+      const state = loadMetaState();
+      state.stats.uploadsRejected += 1;
+      recordSecurityEvent(state, {
+        type: 'upload_rejected',
+        summary: `Rejected oversized ${format.category} upload (${formatBytes(sizeBytes)} > ${formatBytes(categoryCap)})`,
+        actor: req.user?.email,
+      });
+      saveMetaState(state);
+      res.status(413).json({
+        error: `File exceeds the configured ${format.category} limit of ${formatBytes(categoryCap)}.`,
+      });
+      return;
+    }
 
     const uploadId = createStableId('upl');
     const fileId = createStableId('fil');
@@ -359,6 +443,22 @@ app.post(
     try {
       const { sizeBytes: totalWritten, sha256, header: headerBuf } =
         await objectStorage.assembleFromChunks(uploadId, session.totalChunks, storageKey);
+
+      if (totalWritten !== session.sizeBytes) {
+        objectStorage.remove(storageKey);
+        activeUploads.delete(uploadId);
+        objectStorage.cleanupChunks(uploadId);
+        const state = loadMetaState();
+        state.stats.uploadsRejected += 1;
+        recordSecurityEvent(state, {
+          type: 'upload_rejected',
+          summary: `Integrity mismatch on "${session.originalName}" (expected ${session.sizeBytes} bytes, received ${totalWritten})`,
+          actor: session.ownerEmail,
+        });
+        saveMetaState(state);
+        res.status(400).json({ error: 'Uploaded file size did not match declared metadata.' });
+        return;
+      }
 
       // Verify actual magic-byte file signature + malware scan
       const sigResult = inspectFileSignature(headerBuf, session.mediaType, session.extension);
@@ -536,7 +636,7 @@ app.delete('/api/media/:fileId', requireAuth, requireAdmin, (req: AuthedRequest,
 // ---------------------------------------------------------------------------
 // Signed Streaming Endpoint with HTTP Range Requests (Video/Audio seek)
 // ---------------------------------------------------------------------------
-const PROTECTED_CHUNK_MAX_BYTES = 2 * 1024 * 1024; // 2 MB YouTube-style segment cap
+const PROTECTED_CHUNK_MAX_BYTES = 8 * 1024 * 1024; // 8 MB smooth segment cap for low-latency HD/4K playback
 
 app.get('/api/media/stream', applyRateLimit(streamLimiter, 'media_stream'), (req: Request, res: Response) => {
   const token = typeof req.query.token === 'string' ? req.query.token : '';
@@ -582,7 +682,7 @@ app.get('/api/media/stream', applyRateLimit(streamLimiter, 'media_stream'), (req
     if (referer && host) {
       try {
         const refHost = new URL(referer).host;
-        if (refHost !== host && !refHost.endsWith('.run.app')) {
+        if (!isAllowedOriginHost(refHost, host)) {
           res.status(403).json({ error: 'Hotlinking protected media is not permitted.' });
           return;
         }
@@ -607,23 +707,52 @@ app.get('/api/media/stream', applyRateLimit(streamLimiter, 'media_stream'), (req
   }
   const totalSize = stat.size;
   const safeName = sanitizeDisplayFileName(payload.downloadName).replace(/"/g, '');
+  const isStreamableAv = /^(video|audio)\//i.test(payload.mimeType);
+  const weakEtag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
 
   res.setHeader('Content-Type', payload.mimeType);
   res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('ETag', weakEtag);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet');
+  res.setHeader('Connection', 'keep-alive');
+
   if (payload.protectedView && !payload.dl) {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
-    res.setHeader('Pragma', 'no-cache');
-    res.setHeader('Expires', '0');
+    // Allow browser-local private caching of video/audio segments so seeking/scrubbing is instant
+    res.setHeader(
+      'Cache-Control',
+      isStreamableAv ? 'private, max-age=300, immutable' : 'private, max-age=120'
+    );
     res.setHeader('Content-Disposition', 'inline');
   } else {
-    res.setHeader('Cache-Control', 'private, max-age=180');
+    res.setHeader('Cache-Control', 'private, max-age=300');
     res.setHeader(
       'Content-Disposition',
       `${payload.dl ? 'attachment' : 'inline'}; filename="${safeName}"`
     );
   }
+
+  if (req.headers['if-none-match'] === weakEtag && !req.headers.range && !payload.dl) {
+    res.status(304).end();
+    return;
+  }
+
+  const pipeSafely = (stream: ReturnType<typeof objectStorage.createReadStream>) => {
+    const cleanup = () => {
+      if (!stream.destroyed) stream.destroy();
+    };
+    res.on('close', cleanup);
+    res.on('error', cleanup);
+    stream.on('error', () => {
+      cleanup();
+      if (!res.headersSent) {
+        res.status(500).end();
+      } else {
+        res.end();
+      }
+    });
+    stream.pipe(res);
+  };
 
   const range = req.headers.range;
   if (range && !payload.dl) {
@@ -634,6 +763,7 @@ app.get('/api/media/stream', applyRateLimit(streamLimiter, 'media_stream'), (req
     }
     const start = match[1] ? Number(match[1]) : 0;
     const requestedEnd = match[2] ? Math.min(Number(match[2]), totalSize - 1) : totalSize - 1;
+    // Allow larger smooth 8 MB segments for video/audio so HD/4K streams never stutter
     const end = payload.protectedView
       ? Math.min(requestedEnd, start + PROTECTED_CHUNK_MAX_BYTES - 1, totalSize - 1)
       : requestedEnd;
@@ -644,12 +774,12 @@ app.get('/api/media/stream', applyRateLimit(streamLimiter, 'media_stream'), (req
     res.status(206);
     res.setHeader('Content-Range', `bytes ${start}-${end}/${totalSize}`);
     res.setHeader('Content-Length', String(end - start + 1));
-    objectStorage.createReadStream(payload.storageKey, { start, end }).pipe(res);
+    pipeSafely(objectStorage.createReadStream(payload.storageKey, { start, end }));
     return;
   }
 
   res.setHeader('Content-Length', String(totalSize));
-  objectStorage.createReadStream(payload.storageKey).pipe(res);
+  pipeSafely(objectStorage.createReadStream(payload.storageKey));
 });
 
 // ---------------------------------------------------------------------------
@@ -724,8 +854,20 @@ app.post('/api/shares/links/:token/revoke', requireAuth, requireAdmin, (req: Aut
   res.json({ revoked: true });
 });
 
+const updateShareSchema = z.object({
+  allowDownload: z.boolean().optional(),
+  isRevoked: z.boolean().optional(),
+  expiresAt: z.string().max(64).optional(),
+  password: z.string().max(128).optional(),
+});
+
 app.post('/api/shares/links/:token/update', requireAuth, requireAdmin, (req: AuthedRequest, res: Response) => {
   const { token } = req.params;
+  const parsed = updateShareSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid share update parameters.' });
+    return;
+  }
   const state = loadMetaState();
   const link = state.shareLinks[token];
   if (!link) {
@@ -736,11 +878,11 @@ app.post('/api/shares/links/:token/update', requireAuth, requireAdmin, (req: Aut
     res.status(403).json({ error: 'Not authorized to modify this link.' });
     return;
   }
-  if (typeof req.body?.allowDownload === 'boolean') link.allowDownload = req.body.allowDownload;
-  if (typeof req.body?.isRevoked === 'boolean') link.isRevoked = req.body.isRevoked;
-  if (typeof req.body?.expiresAt === 'string') link.expiresAt = req.body.expiresAt || undefined;
-  if (typeof req.body?.password === 'string') {
-    link.passwordHash = req.body.password.trim() ? hashPassword(req.body.password.trim()) : undefined;
+  if (typeof parsed.data.allowDownload === 'boolean') link.allowDownload = parsed.data.allowDownload;
+  if (typeof parsed.data.isRevoked === 'boolean') link.isRevoked = parsed.data.isRevoked;
+  if (typeof parsed.data.expiresAt === 'string') link.expiresAt = parsed.data.expiresAt || undefined;
+  if (typeof parsed.data.password === 'string') {
+    link.passwordHash = parsed.data.password.trim() ? hashPassword(parsed.data.password.trim()) : undefined;
   }
   saveMetaState(state);
   res.json({ updated: true, isPasswordProtected: Boolean(link.passwordHash) });
@@ -889,13 +1031,22 @@ app.get(
   }
 );
 
+const verifySharePasswordSchema = z.object({
+  password: z.string().min(1).max(128),
+});
+
 // Verify password on protected public link
 app.post(
   '/api/share/:token/verify',
   applyRateLimit(shareVerifyLimiter, 'share_verify'),
   (req: Request, res: Response) => {
     const { token } = req.params;
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const parsed = verifySharePasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Enter a valid password.' });
+      return;
+    }
+    const password = parsed.data.password;
     const state = loadMetaState();
     const link = state.shareLinks[token];
     const check = isShareLinkActive(link);
@@ -1027,15 +1178,20 @@ app.delete('/api/feed/:postId', requireAuth, requireAdmin, (req: AuthedRequest, 
 
 app.post('/api/feed/:postId/stream-url', requireAuth, (req: AuthedRequest, res: Response) => {
   const { postId } = req.params;
-  const fallbackFileId = typeof req.body?.fileId === 'string' ? req.body.fileId : '';
   const state = loadMetaState();
   const post = state.feedPosts[postId];
+  // Strictly require a published feedPost for non-admin users; never leak unpublished objects via body fileId.
+  if (!post && !req.user?.isAdmin) {
+    res.status(404).json({ error: 'Gallery post is no longer available.' });
+    return;
+  }
+  const fallbackFileId =
+    req.user?.isAdmin && typeof req.body?.fileId === 'string' && /^[a-zA-Z0-9_-]+$/.test(req.body.fileId)
+      ? req.body.fileId
+      : '';
   const resolvedFileId = post?.fileId || fallbackFileId;
   const obj = resolvedFileId ? state.objects[resolvedFileId] : undefined;
-  const isPublishedOrAdminMedia =
-    Boolean(post) ||
-    Boolean(obj && isAdminEmail(obj.ownerEmail));
-  if (!obj || (!isPublishedOrAdminMedia && !req.user?.isAdmin)) {
+  if (!obj) {
     res.status(404).json({ error: 'Gallery post is no longer available.' });
     return;
   }
@@ -1077,6 +1233,8 @@ app.get('/api/admin/metrics', requireAuth, requireAdmin, (_req: AuthedRequest, r
   const activePrivateShares = Object.values(state.privateShares).filter((p) => !p.isRevoked).length;
   const activeFeedPosts = Object.keys(state.feedPosts || {}).length;
 
+  const supabaseStorageStatus = inspectSupabaseStorageConfiguration();
+
   res.json({
     totalObjects: objects.length,
     totalBytesStored,
@@ -1087,6 +1245,9 @@ app.get('/api/admin/metrics', requireAuth, requireAdmin, (_req: AuthedRequest, r
     uploadsRejected: state.stats.uploadsRejected,
     quarantinedCount: state.stats.quarantinedCount,
     rateLimitHits: state.stats.rateLimitHits,
+    storageDriver: supabaseStorageStatus.configured ? 'supabase-storage-ready' : objectStorage.driverName,
+    cacheMode: redisCache.mode,
+    maxUploadBytes: MAX_UPLOAD_CEILING_BYTES,
     recentEvents: state.securityEvents.slice(0, 30),
   });
 });
@@ -1130,6 +1291,9 @@ app.get('/api/admin/exports/storage', requireAuth, requireAdmin, (req: AuthedReq
   res.json(bundle);
 });
 
+// Marketplace, Work With Us Creative Services, Real Views & Sitemap.xml
+registerMarketplaceAndServiceRoutes(app, MEDIA_SIGNING_SECRET);
+
 // JSON 404 handler for unmatched API routes (never return HTML for /api/*)
 app.use('/api', (_req: Request, res: Response) => {
   res.status(404).json({ error: 'API route not found.' });
@@ -1145,7 +1309,7 @@ app.use('/api', (err: Error & { type?: string; status?: number }, _req: Request,
     res.status(400).json({ error: 'Invalid JSON request payload.' });
     return;
   }
-  console.error('API Error:', err.message);
+  logEvent('error', 'api_error', { message: err.message });
   res.status(err.status && err.status >= 400 && err.status < 600 ? err.status : 500).json({
     error: 'An unexpected server error occurred.',
   });
@@ -1163,22 +1327,44 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        etag: true,
+        lastModified: true,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('sw.js') || filePath.endsWith('index.html')) {
+            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+          } else if (/\.(js|css|woff2?|jpg|jpeg|png|webp|avif|svg|ico)$/i.test(filePath)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      })
+    );
     app.get('*', (req: Request, res: Response) => {
       if (req.path.startsWith('/api/')) {
         res.status(404).json({ error: 'API route not found.' });
         return;
       }
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       res.sendFile(path.resolve(distPath, 'index.html'));
     });
   }
 
+  warmPublicCatalogCaches();
+
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`VISUAL VIBES server running on port ${PORT}`);
+    logEvent('info', 'server_started', {
+      port: PORT,
+      cacheMode: redisCache.mode,
+      balancerMode: getLoadBalancerStatus().mode,
+      supabaseStorageConfigured: inspectSupabaseStorageConfiguration().configured,
+    });
   });
 }
 
 startServer().catch((err) => {
-  console.error('Fatal server startup error:', err);
+  logEvent('error', 'server_boot_failed', {
+    message: err instanceof Error ? err.message : String(err),
+  });
   process.exit(1);
 });

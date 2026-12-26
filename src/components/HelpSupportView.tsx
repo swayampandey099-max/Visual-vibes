@@ -59,17 +59,17 @@ export function HelpSupportView({ profile }: HelpSupportViewProps) {
             {ALLOWED_FORMATS.map((fmt) => fmt.label).join(' · ')}
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-3 leading-relaxed">
-            Gallery media is curated by the platform administrator with no file size limit across photos, videos, audio, and PDFs.
+            Photos, full-length videos, audio tracks, and PDF e-books.
           </p>
         </section>
 
         <section className="vv-glass rounded-2xl p-6">
           <div className="flex items-center gap-2 mb-3">
             <ShieldCheck className="h-4 w-4 text-[#D96B0F] dark:text-[#F59E0B]" />
-            <h2 className="text-sm font-semibold">How the gallery works</h2>
+            <h2 className="text-sm font-semibold">Getting around</h2>
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-            Sign in once to stay signed in, browse everything posted by the admin in high quality, bookmark favourites to your profile, and join discussions in comments or messages.
+            Explore Watch &amp; Feed, swipe Stories, read E-Books, browse Client Work, and message our team anytime.
           </p>
         </section>
       </div>

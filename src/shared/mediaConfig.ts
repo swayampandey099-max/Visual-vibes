@@ -33,26 +33,29 @@ export const ALLOWED_EXTENSIONS = ALLOWED_FORMATS.map((f) => f.ext);
 export const ALLOWED_MIME_TYPES = Array.from(new Set(ALLOWED_FORMATS.flatMap((f) => f.mimeTypes)));
 export const ACCEPT_ATTRIBUTE = [...ALLOWED_EXTENSIONS, ...ALLOWED_MIME_TYPES].join(',');
 
-export const UNLIMITED_FILE_SIZE_BYTES = Number.MAX_SAFE_INTEGER;
-export const MAX_IMAGE_FILE_SIZE_BYTES = UNLIMITED_FILE_SIZE_BYTES;
-export const MAX_VIDEO_FILE_SIZE_BYTES = UNLIMITED_FILE_SIZE_BYTES;
-export const MAX_OTHER_FILE_SIZE_BYTES = UNLIMITED_FILE_SIZE_BYTES;
-export const DEFAULT_MAX_FILE_SIZE_BYTES = UNLIMITED_FILE_SIZE_BYTES;
+const DEFAULT_TEN_GB_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB configurable max
+
+export const MAX_IMAGE_FILE_SIZE_BYTES = 500 * 1024 * 1024; // 500 MB
+export const MAX_VIDEO_FILE_SIZE_BYTES = DEFAULT_TEN_GB_BYTES; // 10 GB (subject to provider limits)
+export const MAX_OTHER_FILE_SIZE_BYTES = 500 * 1024 * 1024; // 500 MB (audio / PDF)
+export const DEFAULT_MAX_FILE_SIZE_BYTES = DEFAULT_TEN_GB_BYTES;
 export const DEFAULT_USER_QUOTA_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
 export const UPLOAD_CHUNK_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB chunks (proxy-safe)
 
-export function getMaxFileSizeBytes(_category: MediaCategory): number {
-  return UNLIMITED_FILE_SIZE_BYTES;
+export function getMaxFileSizeBytes(category: MediaCategory): number {
+  if (category === 'image') return MAX_IMAGE_FILE_SIZE_BYTES;
+  if (category === 'video') return MAX_VIDEO_FILE_SIZE_BYTES;
+  return MAX_OTHER_FILE_SIZE_BYTES;
 }
 
 export function getCategoryLimitLabel(category: MediaCategory): string {
-  if (category === 'image') return 'Images';
-  if (category === 'video') return 'Videos';
-  if (category === 'audio') return 'Audio';
-  return 'Documents';
+  if (category === 'image') return 'Images (up to 500 MB)';
+  if (category === 'video') return 'Videos (up to 10 GB)';
+  if (category === 'audio') return 'Audio (up to 500 MB)';
+  return 'Documents (up to 500 MB)';
 }
 
-export const UPLOAD_LIMITS_SUMMARY = 'No file size limit · Admin gallery publishing';
+export const UPLOAD_LIMITS_SUMMARY = 'Configurable limits: up to 10 GB video · 500 MB image/audio/PDF · Admin only';
 
 export const BOOTSTRAP_ADMIN_EMAILS = ['forgiveme0999@gmail.com', 'swayampandey099@gmail.com'];
 export const BOOTSTRAP_ADMIN_EMAIL = BOOTSTRAP_ADMIN_EMAILS[0];

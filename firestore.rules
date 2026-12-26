@@ -46,11 +46,24 @@ service cloud.firestore {
       return !(field in data) || (data[field] is bool);
     }
 
+    function isValidTagItem(tags, idx) {
+      return tags.size() <= idx || (tags[idx] is string && tags[idx].size() <= 32);
+    }
+
     function isValidTagList(data) {
       return !('tags' in data) || (
         data.tags is list &&
         data.tags.size() <= 10 &&
-        (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() <= 32))
+        isValidTagItem(data.tags, 0) &&
+        isValidTagItem(data.tags, 1) &&
+        isValidTagItem(data.tags, 2) &&
+        isValidTagItem(data.tags, 3) &&
+        isValidTagItem(data.tags, 4) &&
+        isValidTagItem(data.tags, 5) &&
+        isValidTagItem(data.tags, 6) &&
+        isValidTagItem(data.tags, 7) &&
+        isValidTagItem(data.tags, 8) &&
+        isValidTagItem(data.tags, 9)
       );
     }
 
@@ -69,7 +82,6 @@ service cloud.firestore {
         && data.storageUsedBytes is number && data.storageUsedBytes >= 0
         && (!('theme' in data) || data.theme in ['light', 'dark', 'system'])
         && isOptBool(data, 'twoFactorEnabled')
-        && isOptBool(data, 'canPost')
         && (!('notificationPrefs' in data) || (data.notificationPrefs is map && data.notificationPrefs.keys().hasOnly(['uploads', 'shares', 'storageAlerts', 'securityAlerts'])))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
@@ -326,8 +338,8 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isOwner(userId) && incoming().role == existing().role && incoming().status == existing().status && incoming().storageQuotaBytes == existing().storageQuotaBytes && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'photoURL', 'theme', 'twoFactorEnabled', 'notificationPrefs', 'storageUsedBytes', 'lastLoginAt', 'updatedAt']))
-          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'role', 'storageQuotaBytes', 'canPost', 'lastLoginAt', 'updatedAt']))
+          (isOwner(userId) && incoming().role == existing().role && incoming().status == existing().status && incoming().storageQuotaBytes == existing().storageQuotaBytes && incoming().storageUsedBytes == existing().storageUsedBytes && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'photoURL', 'theme', 'twoFactorEnabled', 'notificationPrefs', 'lastLoginAt', 'updatedAt']))
+          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'role', 'storageQuotaBytes', 'storageUsedBytes', 'lastLoginAt', 'updatedAt']))
         );
 
       allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
@@ -714,7 +726,18 @@ service cloud.firestore {
         && incoming().userBId == existing().userBId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['userADisplayName', 'userAHandle', 'userAPhotoURL', 'userBDisplayName', 'userBHandle', 'userBPhotoURL', 'userAUnreadCount', 'userBUnreadCount', 'lastMessageText', 'lastMessageSenderId', 'lastMessageAt', 'updatedAt']);
+        && (
+          (request.auth.uid == existing().userAId
+            && incoming().userBDisplayName == existing().userBDisplayName
+            && incoming().diff(existing()).affectedKeys().hasOnly(['userADisplayName', 'userAHandle', 'userAPhotoURL', 'userAUnreadCount', 'userBUnreadCount', 'lastMessageText', 'lastMessageSenderId', 'lastMessageAt', 'updatedAt']))
+          || (request.auth.uid == existing().userBId
+            && incoming().userADisplayName == existing().userADisplayName
+            && incoming().diff(existing()).affectedKeys().hasOnly(['userBDisplayName', 'userBHandle', 'userBPhotoURL', 'userAUnreadCount', 'userBUnreadCount', 'lastMessageText', 'lastMessageSenderId', 'lastMessageAt', 'updatedAt']))
+        )
+        && (
+          (incoming().lastMessageText == existing().lastMessageText && incoming().lastMessageSenderId == existing().lastMessageSenderId && incoming().lastMessageAt == existing().lastMessageAt)
+          || incoming().lastMessageSenderId == request.auth.uid
+        );
 
       allow delete: if false;
 

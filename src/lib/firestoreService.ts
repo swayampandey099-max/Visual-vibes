@@ -734,7 +734,7 @@ export async function adminListUsers(): Promise<UserProfile[]> {
 
 export async function adminUpdateUser(
   uid: string,
-  updates: Partial<Pick<UserProfile, 'status' | 'role' | 'storageQuotaBytes' | 'canPost'>>
+  updates: Partial<Pick<UserProfile, 'status' | 'role' | 'storageQuotaBytes'>>
 ): Promise<void> {
   try {
     await updateDoc(doc(db, 'users', uid), {

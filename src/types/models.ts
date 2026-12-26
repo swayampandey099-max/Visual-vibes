@@ -27,7 +27,6 @@ export interface UserProfile {
   storageUsedBytes: number;
   theme?: ThemePreference;
   twoFactorEnabled?: boolean;
-  canPost?: boolean;
   notificationPrefs?: NotificationPrefs;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
@@ -252,6 +251,10 @@ export interface DirectMessageItem {
 export type AppView =
   | 'overview'
   | 'feed'
+  | 'stories'
+  | 'ebooks'
+  | 'marketplace'
+  | 'work'
   | 'profile'
   | 'messages'
   | 'files'
@@ -263,6 +266,229 @@ export type AppView =
   | 'settings'
   | 'help'
   | 'admin';
+
+export interface ServerMediaObjectItem {
+  fileId: string;
+  fileName: string;
+  originalName: string;
+  mediaType: MediaCategory;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+export interface StoryItem {
+  id: string;
+  title: string;
+  caption: string;
+  mediaKind: 'image' | 'video' | 'text';
+  fileId?: string;
+  bgStyle: string;
+  tags: string[];
+  likesCount: number;
+  isLiked: boolean;
+  viewCount: number;
+  hasMedia: boolean;
+  streamUrl: string | null;
+  isPublished: boolean;
+  createdAt: string;
+  expiresAt?: string;
+}
+
+export interface EbookItem {
+  id: string;
+  slug: string;
+  title: string;
+  author: string;
+  description: string;
+  excerpt: string;
+  category: string;
+  priceMinor: number;
+  currency: string;
+  pageCount: number | null;
+  coverFileId?: string;
+  bookFileId?: string;
+  coverUrl: string | null;
+  hasBookFile: boolean;
+  hasAccess: boolean;
+  isTestEntitlement?: boolean;
+  tags: string[];
+  isPublished: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClientWorkShowcaseItem {
+  id: string;
+  title: string;
+  clientLabel: string;
+  category: string;
+  summary: string;
+  mediaKind: 'image' | 'video' | 'audio' | 'document';
+  fileId?: string;
+  streamUrl: string | null;
+  mimeType: string | null;
+  tags: string[];
+  isPublished: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ProductAccessType = 'free' | 'premium';
+export type PurchaseStatus = 'pending' | 'paid' | 'test_sandbox' | 'failed' | 'refunded' | 'revoked';
+export type ProjectStatus =
+  | 'NEW'
+  | 'REVIEWING'
+  | 'QUOTATION_SENT'
+  | 'APPROVED'
+  | 'IN_PROGRESS'
+  | 'REVIEW'
+  | 'COMPLETED'
+  | 'REJECTED'
+  | 'CANCELLED';
+
+export interface MarketplaceProductItem {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  category: string;
+  mediaKind: 'image' | 'video' | 'audio' | 'animation' | 'document';
+  accessType: ProductAccessType;
+  priceMinor: number;
+  currency: string;
+  previewFileId?: string;
+  deliveryFileId?: string;
+  hasDeliveryAsset?: boolean;
+  hasEntitlement?: boolean;
+  isTestEntitlement?: boolean;
+  tags: string[];
+  isPublished: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MarketplacePurchaseItem {
+  id: string;
+  userId: string;
+  userEmail: string;
+  productId: string;
+  productTitle: string;
+  amountMinor: number;
+  currency: string;
+  status: PurchaseStatus;
+  provider: string;
+  providerSessionId: string;
+  isTestEntitlement: boolean;
+  note?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaymentProviderStatusInfo {
+  provider: 'unconfigured' | 'sandbox-test' | 'razorpay' | 'stripe';
+  liveConfigured: boolean;
+  sandboxTestEnabled: boolean;
+  message: string;
+}
+
+export interface CreativeServiceItem {
+  id: string;
+  slug: string;
+  title: string;
+  category: string;
+  shortSummary: string;
+  description: string;
+  deliverables: string[];
+  startingPriceMinor: number | null;
+  currency: string;
+  turnaroundLabel: string;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ServiceInquiryItem {
+  id: string;
+  clientUserId: string | null;
+  serviceId: string | null;
+  serviceTitle: string;
+  clientName: string;
+  clientEmail: string;
+  clientPhone: string;
+  companyName: string;
+  projectTitle: string;
+  description: string;
+  budgetRange: string;
+  expectedDeadline: string;
+  status: ProjectStatus;
+  internalNotes?: string;
+  convertedProjectId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectAssignmentItem {
+  assigneeUid: string;
+  assigneeEmail: string;
+  roleLabel: string;
+  assignedAt: string;
+}
+
+export interface ProjectMessageItem {
+  id: string;
+  projectId: string;
+  senderId: string;
+  senderLabel: string;
+  body: string;
+  isInternal: boolean;
+  createdAt: string;
+}
+
+export interface ProjectQuoteItem {
+  id: string;
+  projectId: string;
+  amountMinor: number;
+  currency: string;
+  scopeSummary: string;
+  validUntil: string;
+  status: 'sent' | 'accepted' | 'declined';
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface ProjectStatusHistoryItem {
+  id: string;
+  projectId: string;
+  fromStatus: ProjectStatus | null;
+  toStatus: ProjectStatus;
+  note: string;
+  changedBy: string;
+  createdAt: string;
+}
+
+export interface ClientProjectItem {
+  id: string;
+  inquiryId: string | null;
+  clientUserId: string | null;
+  clientName: string;
+  clientEmail: string;
+  serviceId: string | null;
+  serviceTitle: string;
+  title: string;
+  description: string;
+  status: ProjectStatus;
+  budgetRange: string;
+  expectedDeadline: string;
+  internalNotes?: string;
+  assignments: ProjectAssignmentItem[];
+  quotes: ProjectQuoteItem[];
+  messages: ProjectMessageItem[];
+  statusHistory: ProjectStatusHistoryItem[];
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface ActiveUploadTask {
   localId: string;

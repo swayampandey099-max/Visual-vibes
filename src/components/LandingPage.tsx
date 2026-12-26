@@ -16,58 +16,54 @@ import {
 import { BrandLogo, OFFICIAL_LOGO_PATH } from './BrandLogo';
 
 const FLIP_WORDS = [
-  { text: 'Organize', colorClass: 'text-[#0891B2]' },
-  { text: 'Preview', colorClass: 'text-[#D96B0F]' },
-  { text: 'Share', colorClass: 'text-emerald-600' },
+  { text: 'Watch', colorClass: 'text-[#0891B2]' },
+  { text: 'Read', colorClass: 'text-[#D96B0F]' },
+  { text: 'Create', colorClass: 'text-emerald-600' },
 ] as const;
 
 const SHOWCASE_ITEMS = [
   {
     src: '/src/assets/images/showcase_photography_1798106983301.jpg',
-    title: 'Coastal Cliffs Series',
-    meta: 'Image · JPEG · Full-resolution zoom',
+    title: 'Photography & Stories',
+    meta: 'High-resolution photos & visual drops',
     alt: 'Dramatic coastal basalt sea cliffs at golden hour',
   },
   {
     src: '/src/assets/images/showcase_cinema_1798106986240.jpg',
-    title: 'Studio Production Dailies',
-    meta: 'Video · MP4 · Range-request seeking',
+    title: 'Video & Reels',
+    meta: 'Full-length MP4 streaming & clips',
     alt: 'Cinema camera on tripod inside architectural studio',
   },
   {
     src: '/src/assets/images/showcase_audio_1798106984560.jpg',
-    title: 'Mastering Session Stems',
-    meta: 'Audio · WAV & MP3 · Direct playback',
+    title: 'Audio & Mixes',
+    meta: 'Direct in-browser playback',
     alt: 'Studio condenser microphone and analog mixing desk',
   },
   {
     src: '/src/assets/images/showcase_architecture_1798106986292.jpg',
-    title: 'Atrium Design Brief',
-    meta: 'Document · PDF · Embedded review',
+    title: 'E-Books & Client Work',
+    meta: 'Digital editions & creative projects',
     alt: 'Minimalist concrete and glass museum atrium',
   },
 ];
 
 const FAQS = [
   {
-    q: 'How does the Visual Vibes gallery work?',
-    a: 'All media in the gallery is curated and published by the administrator with no file size limits. Anyone who registers or signs in can browse everything posted just like a gallery.',
+    q: 'What can I explore on Visual Vibes?',
+    a: 'Watch full-length videos, browse high-resolution photography, swipe through Stories, read E-Books, explore the Store, and check out Client Work.',
   },
   {
-    q: 'Which media formats appear in the gallery?',
-    a: 'Visual Vibes supports high-resolution photography (JPG, JPEG, PNG, WEBP, GIF, AVIF, BMP), full-length videos (MP4, WEBM, MOV, M4V, MKV), studio audio (MP3, WAV, AAC, M4A, OGG, FLAC), and PDF documents.',
+    q: 'Which formats are supported?',
+    a: 'Visual Vibes supports photos (JPG, PNG, WEBP, GIF, AVIF), videos (MP4, WEBM, MOV, MKV), audio (MP3, WAV, AAC, OGG, FLAC), and PDF e-books.',
   },
   {
-    q: 'Do I stay signed in when I come back?',
-    a: 'Yes. Once you register or sign in, your session remains active across reloads until you explicitly choose to sign out.',
+    q: 'Can I hire the Visual Vibes team?',
+    a: 'Yes. Open Client Work to browse finished projects and send us your project brief directly.',
   },
   {
-    q: 'What can members do inside the gallery?',
-    a: 'Members can view high-resolution media in Theater mode, bookmark favourites to their profile, like and comment on posts, and send direct messages.',
-  },
-  {
-    q: 'Is media protected inside the gallery?',
-    a: 'Yes. Gallery posts stream cleanly for in-browser viewing with view-only protection and security verification on every file.',
+    q: 'What can members do?',
+    a: 'Save favourites, like and comment on posts, swipe through stories, unlock e-books, and message creators directly.',
   },
 ];
 
@@ -108,15 +104,20 @@ export function LandingPage({
 
   return (
     <div className="relative min-h-screen text-slate-900 overflow-x-clip">
-      {/* Fixed Full-Viewport Artwork Background + Measured Clean Scrim for True Separation */}
+      {/* Fixed Full-Viewport Artwork Background + Smooth Aurora Glass Scrim */}
       <div
         aria-hidden="true"
         className="fixed inset-0 -z-20 vv-landing-doodle-bg pointer-events-none"
       />
       <div
         aria-hidden="true"
-        className="fixed inset-0 -z-10 bg-gradient-to-b from-white/75 via-white/55 to-white/80 backdrop-blur-[2px] pointer-events-none transition-opacity duration-500"
+        className="fixed inset-0 -z-10 bg-gradient-to-b from-white/70 via-white/48 to-white/78 backdrop-blur-[4px] pointer-events-none transition-opacity duration-500"
       />
+      <div aria-hidden="true" className="vv-aurora-canvas opacity-80">
+        <div className="vv-aurora-orb-1" />
+        <div className="vv-aurora-orb-2" />
+        <div className="vv-aurora-orb-3" />
+      </div>
 
       {/* Floating Clay Island Brand & Floating Clay CTA (Separate from background) */}
       <a
@@ -175,7 +176,7 @@ export function LandingPage({
           >
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full clay-island text-xs font-semibold text-[#0891B2] mb-5 shadow-sm">
               <span className="h-1.5 w-1.5 rounded-full bg-[#0891B2]" />
-              <span>Secure multimedia workspace</span>
+              <span>Multimedia · Stories · E-Books</span>
             </div>
             <h1
               className="font-display font-bold tracking-tight text-slate-900 leading-[1.12] max-w-3xl mb-5"
@@ -184,7 +185,7 @@ export function LandingPage({
               <span className="relative inline-grid align-baseline text-center [perspective:700px] mr-[0.22em]">
                 {/* Invisible width anchor keeps surrounding headline perfectly steady */}
                 <span aria-hidden="true" className="col-start-1 row-start-1 invisible italic font-normal pr-[0.1em] select-none">
-                  Organize
+                  Create
                 </span>
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.span
@@ -199,10 +200,10 @@ export function LandingPage({
                   </motion.span>
                 </AnimatePresence>
               </span>
-              your media with total control.
+              without limits in one place.
             </h1>
             <p className="text-base lg:text-lg text-slate-700 leading-relaxed max-w-2xl mb-9 font-medium">
-              Structured folders, smooth in-browser playback for images, video, audio, and PDFs, direct messaging, and permission-verified sharing in one private place.
+              Stream videos and photography, swipe through Stories, read E-Books, explore our Store, and discover Client Work.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4">
               <button
@@ -210,7 +211,7 @@ export function LandingPage({
                 onClick={onGetStarted}
                 className="clay-btn clay-btn-amber px-7 py-3.5 text-sm gap-2"
               >
-                <span>Get Started</span>
+                <span>Enter VISUAL VIBES</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
               <button
@@ -222,7 +223,7 @@ export function LandingPage({
               </button>
             </div>
             <p className="mt-7 text-xs font-semibold text-slate-600">
-              Images · Video · Audio · PDF Documents
+              Watch · Stories · E-Books · Client Work
             </p>
           </motion.div>
         </section>
@@ -320,10 +321,10 @@ export function LandingPage({
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <div className="md:col-span-2 clay-card p-8">
                 <h3 className="text-lg font-semibold text-slate-900 mb-2">
-                  Unlimited-size gallery streaming
+                  Smooth high-quality streaming
                 </h3>
                 <p className="text-sm text-slate-700 leading-relaxed max-w-xl">
-                  Admin releases stream cleanly across photos, long-form videos, studio audio, and PDF decks with no artificial file size limits.
+                  Watch large photos, long-form MP4 videos, audio sessions, and read digital e-books directly inside the browser.
                 </p>
               </div>
               <div className="clay-card p-8">
@@ -466,10 +467,10 @@ export function LandingPage({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
               {[
-                { icon: FileImage, title: 'Images', formats: 'JPG, PNG, WEBP, GIF, AVIF, BMP · Unlimited size' },
-                { icon: FileVideo, title: 'Videos', formats: 'MP4, WEBM, MOV, M4V, MKV · Unlimited size' },
-                { icon: FileAudio, title: 'Audio', formats: 'MP3, WAV, AAC, M4A, OGG, FLAC · Unlimited size' },
-                { icon: FileText, title: 'Documents', formats: 'PDF · Unlimited size' },
+                { icon: FileImage, title: 'Photos', formats: 'JPG, PNG, WEBP, GIF, AVIF, BMP' },
+                { icon: FileVideo, title: 'Videos', formats: 'MP4, WEBM, MOV, M4V, MKV' },
+                { icon: FileAudio, title: 'Audio', formats: 'MP3, WAV, AAC, M4A, OGG, FLAC' },
+                { icon: FileText, title: 'E-Books', formats: 'PDF digital editions & guides' },
               ].map((cat) => (
                 <div
                   key={cat.title}

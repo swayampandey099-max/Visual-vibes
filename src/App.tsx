@@ -2,7 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { getRedirectResult, onAuthStateChanged, signOut, type User as FirebaseAuthUser } from 'firebase/auth';
 import {
   Bell,
-  Clock,
+  BookOpen,
+  Briefcase,
   Compass,
   FolderOpen,
   HelpCircle,
@@ -14,6 +15,8 @@ import {
   Settings,
   Share2,
   Shield,
+  ShoppingBag,
+  Sparkles,
   Star,
   Trash2,
   Undo2,
@@ -82,6 +85,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { DashboardOverview } from './components/DashboardOverview';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { FrequentTasksBar } from './components/FrequentTasksBar';
 import { LandingPage } from './components/LandingPage';
 import { MediaLibraryView } from './components/MediaLibraryView';
 import { MediaViewerModal } from './components/MediaViewerModal';
@@ -89,6 +93,14 @@ import { PublicShareView } from './components/PublicShareView';
 import { ShareModal } from './components/ShareModal';
 import { permissionToMediaStub } from './components/SharedView';
 import { ToastProvider, useToast } from './components/ToastProvider';
+import { recordFrequentTask } from './lib/clientCache';
+import {
+  fetchCreativeServices,
+  fetchEbooks,
+  fetchMarketplaceProducts,
+  fetchShowcaseItems,
+  fetchStories,
+} from './lib/marketplaceClient';
 
 // Route-level code splitting for faster initial bundle load
 const AdminDashboardView = lazy(() =>
@@ -115,11 +127,79 @@ const SharedView = lazy(() =>
 const UploadManagerPanel = lazy(() =>
   import('./components/UploadManagerPanel').then((m) => ({ default: m.UploadManagerPanel }))
 );
+const StoriesView = lazy(() =>
+  import('./components/StoriesView').then((m) => ({ default: m.StoriesView }))
+);
+const EbooksView = lazy(() =>
+  import('./components/EbooksView').then((m) => ({ default: m.EbooksView }))
+);
+const MarketplaceView = lazy(() =>
+  import('./components/MarketplaceView').then((m) => ({ default: m.MarketplaceView }))
+);
+const WorkWithUsView = lazy(() =>
+  import('./components/WorkWithUsView').then((m) => ({ default: m.WorkWithUsView }))
+);
+
+const prefetchedViews = new Set<AppView>();
+
+function prefetchView(view: AppView): void {
+  if (prefetchedViews.has(view)) return;
+  prefetchedViews.add(view);
+  switch (view) {
+    case 'stories':
+      void import('./components/StoriesView');
+      void fetchStories().catch(() => undefined);
+      break;
+    case 'ebooks':
+      void import('./components/EbooksView');
+      void fetchEbooks().catch(() => undefined);
+      break;
+    case 'marketplace':
+      void import('./components/MarketplaceView');
+      void fetchMarketplaceProducts().catch(() => undefined);
+      break;
+    case 'work':
+      void import('./components/WorkWithUsView');
+      void fetchCreativeServices().catch(() => undefined);
+      void fetchShowcaseItems().catch(() => undefined);
+      break;
+    case 'feed':
+      void import('./components/FeedView');
+      break;
+    case 'messages':
+      void import('./components/MessagesView');
+      break;
+    case 'profile':
+      void import('./components/ProfileView');
+      break;
+    case 'uploads':
+      void import('./components/UploadManagerPanel');
+      break;
+    case 'admin':
+      void import('./components/AdminDashboardView');
+      break;
+    case 'settings':
+      void import('./components/SettingsView');
+      break;
+    case 'help':
+      void import('./components/HelpSupportView');
+      break;
+    case 'shared':
+      void import('./components/SharedView');
+      break;
+    default:
+      break;
+  }
+}
 
 const ACTIVE_VIEW_STORAGE_KEY = 'vv_active_view';
 const VALID_VIEWS: AppView[] = [
   'overview',
   'feed',
+  'stories',
+  'ebooks',
+  'marketplace',
+  'work',
   'profile',
   'messages',
   'files',
@@ -300,7 +380,7 @@ function WorkspaceApp() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  // Persist current view across reloads while signed in
+  // Persist current view and track frequent task usage for quick-action ordering
   useEffect(() => {
     if (!authUser) return;
     try {
@@ -308,7 +388,29 @@ function WorkspaceApp() {
     } catch {
       // ignore
     }
+    recordFrequentTask(activeView);
   }, [authUser, activeView]);
+
+  // Warm the most common lazy chunks during browser idle time for zero-lag switching
+  useEffect(() => {
+    if (!authUser) return;
+    const warm = () => {
+      prefetchView('stories');
+      prefetchView('ebooks');
+      prefetchView('work');
+      prefetchView('marketplace');
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(warm, { timeout: 2500 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(warm, 1200);
+    return () => window.clearTimeout(timer);
+  }, [authUser]);
 
   const hydrateUserProfile = useCallback(async (user: FirebaseAuthUser) => {
     setProfileError('');
@@ -827,70 +929,86 @@ function WorkspaceApp() {
 
   const navItems: { id: AppView; label: string; icon: typeof LayoutDashboard; badge?: number }[] = isAdmin
     ? [
-        { id: 'feed', label: 'Gallery', icon: Compass },
-        { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+        { id: 'feed', label: 'Watch & Feed', icon: Compass },
+        { id: 'stories', label: 'Stories', icon: Sparkles },
+        { id: 'ebooks', label: 'E-Books', icon: BookOpen },
+        { id: 'work', label: 'Client Work', icon: Briefcase },
+        { id: 'marketplace', label: 'Store', icon: ShoppingBag },
         { id: 'uploads', label: 'Uploads', icon: UploadCloud },
-        { id: 'files', label: 'My Files', icon: FolderOpen },
-        { id: 'recent', label: 'Recent', icon: Clock },
+        { id: 'files', label: 'Library', icon: FolderOpen },
+        { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'shared', label: 'Shared', icon: Share2 },
         { id: 'favourites', label: 'Favourites', icon: Star },
-        { id: 'trash', label: 'Trash', icon: Trash2 },
-        { id: 'profile', label: 'Profile', icon: UserIcon },
         { id: 'messages', label: 'Messages', icon: MessageSquare, badge: unreadMessagesCount },
+        { id: 'profile', label: 'Profile', icon: UserIcon },
         { id: 'admin', label: 'Admin', icon: Shield },
+        { id: 'trash', label: 'Trash', icon: Trash2 },
         { id: 'settings', label: 'Settings', icon: Settings },
-        { id: 'help', label: 'Help & Support', icon: HelpCircle },
+        { id: 'help', label: 'Support', icon: HelpCircle },
       ]
     : [
-        { id: 'feed', label: 'Gallery', icon: Compass },
-        { id: 'profile', label: 'Profile', icon: UserIcon },
+        { id: 'feed', label: 'Watch & Feed', icon: Compass },
+        { id: 'stories', label: 'Stories', icon: Sparkles },
+        { id: 'ebooks', label: 'E-Books', icon: BookOpen },
+        { id: 'work', label: 'Client Work', icon: Briefcase },
+        { id: 'marketplace', label: 'Store', icon: ShoppingBag },
         { id: 'messages', label: 'Messages', icon: MessageSquare, badge: unreadMessagesCount },
+        { id: 'profile', label: 'Profile', icon: UserIcon },
         { id: 'settings', label: 'Settings', icon: Settings },
-        { id: 'help', label: 'Help & Support', icon: HelpCircle },
+        { id: 'help', label: 'Support', icon: HelpCircle },
       ];
 
   const mobileTabs: { id: AppView; label: string; icon: typeof LayoutDashboard; badge?: number }[] = isAdmin
     ? [
-        { id: 'feed', label: 'Gallery', icon: Compass },
-        { id: 'overview', label: 'Home', icon: LayoutDashboard },
+        { id: 'feed', label: 'Feed', icon: Compass },
+        { id: 'stories', label: 'Stories', icon: Sparkles },
+        { id: 'ebooks', label: 'Books', icon: BookOpen },
         { id: 'uploads', label: 'Upload', icon: UploadCloud },
-        { id: 'messages', label: 'DMs', icon: MessageSquare, badge: unreadMessagesCount },
-        { id: 'profile', label: 'Profile', icon: UserIcon },
+        { id: 'work', label: 'Work', icon: Briefcase },
       ]
     : [
-        { id: 'feed', label: 'Gallery', icon: Compass },
+        { id: 'feed', label: 'Feed', icon: Compass },
+        { id: 'stories', label: 'Stories', icon: Sparkles },
+        { id: 'ebooks', label: 'Books', icon: BookOpen },
+        { id: 'work', label: 'Work', icon: Briefcase },
         { id: 'profile', label: 'Profile', icon: UserIcon },
-        { id: 'messages', label: 'DMs', icon: MessageSquare, badge: unreadMessagesCount },
-        { id: 'settings', label: 'Settings', icon: Settings },
-        { id: 'help', label: 'Help', icon: HelpCircle },
       ];
 
   const activeNavLabel = navItems.find((n) => n.id === currentView)?.label || 'Gallery';
 
   return (
-    <div className="min-h-screen text-slate-900 dark:text-slate-100 flex">
+    <div className="relative min-h-screen text-slate-900 dark:text-slate-100 flex">
+      {/* Maximalist Silk Aurora Backdrop (GPU compositor-only drift behind glass surfaces) */}
+      <div aria-hidden="true" className="vv-aurora-canvas">
+        <div className="vv-aurora-orb-1" />
+        <div className="vv-aurora-orb-2" />
+        <div className="vv-aurora-orb-3" />
+      </div>
+
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 vv-glass-strong border-r border-slate-200/70 dark:border-white/10 sticky top-0 h-screen">
-        <div className="h-16 px-5 border-b border-slate-200/70 dark:border-white/10 flex items-center">
+      <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 vv-glass-strong border-r border-white/75 sticky top-0 h-screen">
+        <div className="h-16 px-5 border-b border-white/70 flex items-center">
           <button type="button" onClick={() => setActiveView('feed')}>
             <BrandLogo size="sm" />
           </button>
         </div>
-        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+        <nav className="flex-1 p-3 space-y-1 overflow-y-auto no-scrollbar">
           {navItems.map((item) => {
             const active = currentView === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
+                onMouseEnter={() => prefetchView(item.id)}
+                onFocus={() => prefetchView(item.id)}
                 onClick={() => {
                   if (item.id === 'profile') setViewingProfileCreator(null);
                   setActiveView(item.id);
                 }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-xl transition-all whitespace-nowrap ${
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-xl transition-all duration-150 whitespace-nowrap cursor-pointer ${
                   active
-                    ? 'clay-btn-surface text-[#0891B2] font-semibold'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                    ? 'vv-glass-active text-[#0891B2] font-semibold'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
                 }`}
               >
                 <item.icon className="h-4 w-4 shrink-0" />
@@ -909,7 +1027,9 @@ function WorkspaceApp() {
             <div className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
               <div className="flex justify-between mb-1">
                 <span>Admin Storage</span>
-                <span className="font-semibold text-[#0891B2]">Unlimited</span>
+                <span className="font-semibold text-[#0891B2]">
+                  {formatBytes(maxFileSizeBytes)} max/file
+                </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {formatBytes(usedBytes)} uploaded
@@ -1117,6 +1237,19 @@ function WorkspaceApp() {
               : 'p-3.5 sm:p-6 lg:p-8 pb-24 lg:pb-8'
           }`}
         >
+          {currentView !== 'messages' && (
+            <FrequentTasksBar
+              currentView={currentView}
+              isAdmin={isAdmin}
+              onNavigate={(view) => {
+                if (view === 'profile') setViewingProfileCreator(null);
+                setActiveView(view);
+              }}
+              onOpenSearch={() => setCommandOpen(true)}
+              onPrefetch={prefetchView}
+            />
+          )}
+
           {dataLoading && files.length === 0 && currentView === 'overview' && isAdmin ? (
             <div className="space-y-4">
               <div className="h-10 w-64 rounded-lg bg-slate-200/70 dark:bg-[#171E30] animate-pulse" />
@@ -1133,11 +1266,12 @@ function WorkspaceApp() {
             <Suspense
               fallback={
                 <div className="space-y-4">
-                  <div className="h-8 w-52 rounded-lg bg-slate-200/70 dark:bg-[#171E30] animate-pulse" />
-                  <div className="h-64 rounded-xl bg-slate-200/70 dark:bg-[#171E30] animate-pulse" />
+                  <div className="h-8 w-52 rounded-lg bg-white/60 animate-pulse" />
+                  <div className="h-64 rounded-2xl bg-white/50 animate-pulse" />
                 </div>
               }
             >
+              <div key={currentView} className="clean-fade-in">
               {currentView === 'overview' && isAdmin && (
                 <DashboardOverview
                   profile={profile}
@@ -1174,6 +1308,35 @@ function WorkspaceApp() {
                     setActiveView('profile');
                   }}
                   onWorkspaceRefresh={refreshWorkspace}
+                />
+              )}
+
+              {currentView === 'stories' && (
+                <StoriesView
+                  isAdmin={isAdmin}
+                  onGoToUploads={() => setActiveView('uploads')}
+                />
+              )}
+
+              {currentView === 'ebooks' && (
+                <EbooksView
+                  isAdmin={isAdmin}
+                  onGoToUploads={() => setActiveView('uploads')}
+                />
+              )}
+
+              {currentView === 'marketplace' && (
+                <MarketplaceView
+                  isAdmin={isAdmin}
+                  onOpenAdminMarketplace={() => setActiveView('admin')}
+                />
+              )}
+
+              {currentView === 'work' && (
+                <WorkWithUsView
+                  profile={profile}
+                  isAdmin={isAdmin}
+                  onOpenAdminWork={() => setActiveView('admin')}
                 />
               )}
 
@@ -1354,6 +1517,7 @@ function WorkspaceApp() {
               {currentView === 'admin' && isAdmin && (
                 <AdminDashboardView currentAdminEmail={profile.email} />
               )}
+              </div>
             </Suspense>
           )}
         </main>
@@ -1372,6 +1536,8 @@ function WorkspaceApp() {
                 <button
                   key={tab.id}
                   type="button"
+                  onTouchStart={() => prefetchView(tab.id)}
+                  onMouseEnter={() => prefetchView(tab.id)}
                   onClick={() => {
                     if (tab.id === 'profile') setViewingProfileCreator(null);
                     setActiveView(tab.id);

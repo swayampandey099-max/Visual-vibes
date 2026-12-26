@@ -221,16 +221,16 @@ export function SettingsView({
       <section className="rounded-xl border border-slate-200 dark:border-[#232D45] bg-white dark:bg-[#111624] p-6">
         {isAdminAccount ? (
           <>
-            <h2 className="text-sm font-semibold mb-1">Admin gallery storage</h2>
+            <h2 className="text-sm font-semibold mb-1">Library storage</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-              Unlimited · {formatBytes(usedBytes)} uploaded across your media library
+              {formatBytes(usedBytes)} uploaded across your library
             </p>
           </>
         ) : (
           <>
-            <h2 className="text-sm font-semibold mb-1">Gallery access</h2>
+            <h2 className="text-sm font-semibold mb-1">Member access</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Your account stays signed in for browsing the admin-curated gallery, bookmarking posts, commenting, and direct messaging.
+              Watch media, swipe Stories, unlock E-Books, bookmark favourites, and send messages.
             </p>
           </>
         )}

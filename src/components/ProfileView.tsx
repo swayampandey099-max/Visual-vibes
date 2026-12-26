@@ -23,9 +23,9 @@ import {
   Settings,
   Trash2,
   UploadCloud,
-  Sparkles,
   X,
 } from 'lucide-react';
+import { SlidingTabs } from './SlidingTabs';
 import {
   deleteServerFeedPost,
   publishToServerFeed,
@@ -552,12 +552,10 @@ export function ProfileView({
   });
   const [allPosts, setAllPosts] = useState<FeedPostItem[]>([]);
   const [engagementMap, setEngagementMap] = useState<Record<string, PostEngagement>>({});
-  const canPostUser = isAdmin || Boolean(viewerProfile?.canPost);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<ProfileTab>(isOwnProfile && !canPostUser ? 'saved' : 'all');
+  const [tab, setTab] = useState<ProfileTab>(isOwnProfile && !isAdmin ? 'saved' : 'all');
   const [layout, setLayout] = useState<'grid' | 'list'>('grid');
   const [activePostModal, setActivePostModal] = useState<FeedPostItem | null>(null);
-  const [payModalOpen, setPayModalOpen] = useState(false);
 
   // Edit profile state
   const [editing, setEditing] = useState(false);
@@ -590,8 +588,8 @@ export function ProfileView({
     } else if (targetCreator) {
       setCreatorMeta(targetCreator);
     }
-    setTab(isOwnProfile && !canPostUser ? 'saved' : 'all');
-  }, [isOwnProfile, canPostUser, viewerProfile, targetCreator]);
+    setTab(isOwnProfile && !isAdmin ? 'saved' : 'all');
+  }, [isOwnProfile, isAdmin, viewerProfile, targetCreator]);
 
   const loadProfileFeed = useCallback(async () => {
     setLoading(true);
@@ -949,32 +947,7 @@ export function ProfileView({
         </button>
       )}
 
-      {/* Request to post & ₹699 payment banner for non-authorized users */}
-      {isOwnProfile && !canPostUser && (
-        <div className="mb-6 p-6 sm:p-7 rounded-3xl clay-card border border-amber-200/90 bg-gradient-to-r from-amber-50/95 via-orange-50/90 to-amber-100/70 text-amber-950 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 shadow-lg">
-          <div className="flex items-start gap-4">
-            <div className="p-3 rounded-2xl bg-amber-500 text-white shrink-0 mt-0.5 shadow-md">
-              <Sparkles className="h-6 w-6" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold flex items-center gap-2">
-                <span>Unlock Gallery Posting & Watermark-Free Downloads</span>
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-200 text-amber-950 font-bold shadow-xs">₹699</span>
-              </h2>
-              <p className="text-xs text-amber-800 mt-1 leading-relaxed max-w-xl font-medium">
-                Get lifetime publishing access to the Visual Vibes gallery and unwatermarked downloads. Confirm the ₹699 payment to automatically email admins for approval!
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setPayModalOpen(true)}
-            className="clay-btn clay-btn-amber px-6 py-2.5 rounded-2xl text-white text-xs font-bold shrink-0 transition-all flex items-center gap-2 cursor-pointer shadow-md"
-          >
-            <span>Request to Post (₹699)</span>
-          </button>
-        </div>
-      )}
+
 
       {/* Profile Header */}
       <section className="clay-card rounded-3xl p-6 sm:p-8 border border-white/60 mb-6 shadow-xl">
@@ -1161,49 +1134,25 @@ export function ProfileView({
 
       {/* Filter Tabs + Layout Switch */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-        <div className="flex items-center gap-1.5 p-1.5 rounded-2xl clay-island border border-white/60 overflow-x-auto w-fit max-w-full">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl transition-all whitespace-nowrap cursor-pointer ${
-                tab === t.id
-                  ? 'clay-btn clay-btn-amber'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        <SlidingTabs
+          layoutId="profile-category-pill"
+          value={tab}
+          onChange={setTab}
+          className="overflow-x-auto"
+          options={tabs}
+        />
 
-        <div className="flex items-center p-1 rounded-xl clay-island border border-white/60 w-fit">
-          <button
-            type="button"
-            onClick={() => setLayout('grid')}
-            aria-label="Grid layout"
-            className={`p-1.5 rounded-lg transition-all ${
-              layout === 'grid'
-                ? 'clay-btn-surface text-slate-900 font-semibold shadow-xs'
-                : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <LayoutGrid className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setLayout('list')}
-            aria-label="Feed list layout"
-            className={`p-1.5 rounded-lg transition-all ${
-              layout === 'list'
-                ? 'clay-btn-surface text-slate-900 font-semibold shadow-xs'
-                : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <Rows3 className="h-4 w-4" />
-          </button>
-        </div>
+        <SlidingTabs
+          layoutId="profile-layout-pill"
+          variant="surface"
+          size="sm"
+          value={layout}
+          onChange={setLayout}
+          options={[
+            { id: 'grid', ariaLabel: 'Grid layout', label: <LayoutGrid className="h-4 w-4" /> },
+            { id: 'list', ariaLabel: 'Feed list layout', label: <Rows3 className="h-4 w-4" /> },
+          ]}
+        />
       </div>
 
       {/* Posts Grid or List */}
@@ -1354,30 +1303,17 @@ export function ProfileView({
             </div>
 
             <form onSubmit={handlePublishFromProfile} className="p-6 space-y-4">
-              <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setComposerMode('upload')}
-                  className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                    composerMode === 'upload'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Upload New Media
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setComposerMode('library')}
-                  className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                    composerMode === 'library'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Choose From My Files ({readyFiles.length})
-                </button>
-              </div>
+              <SlidingTabs
+                layoutId="profile-composer-pill"
+                variant="surface"
+                fullWidth
+                value={composerMode}
+                onChange={setComposerMode}
+                options={[
+                  { id: 'upload', label: 'Upload New Media' },
+                  { id: 'library', label: `Choose From My Files (${readyFiles.length})` },
+                ]}
+              />
 
               {composerMode === 'upload' ? (
                 <div>
@@ -1502,64 +1438,7 @@ export function ProfileView({
         </div>
       )}
 
-      {/* Fake Payment Modal */}
-      {payModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-md clean-fade-in">
-          <div className="w-full max-w-md rounded-3xl clay-card border border-white/70 p-6 shadow-2xl space-y-5 clean-fade-in">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                <span>Checkout · ₹699</span>
-                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold shadow-xs">Simulated Test</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setPayModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
 
-            <div className="space-y-3 text-xs text-slate-600">
-              <div className="p-4 rounded-2xl bg-white/70 border border-slate-100 space-y-2 shadow-xs">
-                <div className="flex justify-between font-bold text-slate-900 text-sm">
-                  <span>Visual Vibes Lifetime Access</span>
-                  <span>₹699.00</span>
-                </div>
-                <div className="flex justify-between text-[11px] text-slate-500 font-medium">
-                  <span>Gallery Publishing + Unwatermarked Downloads</span>
-                  <span>1-time fee</span>
-                </div>
-              </div>
-              <p className="leading-relaxed">
-                Clicking confirm will simulate payment processing and open your email client to notify admins (<strong className="text-slate-900">forgiveme0999@gmail.com, swayampandey099@gmail.com</strong>) for instant approval.
-              </p>
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setPayModalOpen(false)}
-                className="clay-btn clay-btn-surface px-4 py-2 text-xs font-semibold text-slate-700 rounded-xl cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPayModalOpen(false);
-                  const mailtoLink = `mailto:forgiveme0999@gmail.com,swayampandey099@gmail.com?subject=Posting%20Access%20Payment%20Request%20-%20%E2%82%B9699%20(Order%20%23VV-699-${Math.floor(Math.random() * 90000 + 10000)})&body=Hi%20Admins,%0A%0AI%20have%20completed%20the%20fake%20payment%20of%20%E2%82%B9699%20for%20lifetime%20posting%20and%20unwatermarked%20download%20access%20on%20Visual%20Vibes.%0A%0AUser%20Email:%20${encodeURIComponent(viewerProfile.email)}%0AUser%20Name:%20${encodeURIComponent(viewerProfile.displayName)}%0AUID:%20${viewerProfile.uid}%0A%0APlease%20approve%20my%20account%20for%20posting%20access!`;
-                  window.location.href = mailtoLink;
-                  notify('Payment simulated! Verification email opened for admin approval.', 'success');
-                }}
-                className="clay-btn clay-btn-amber px-5 py-2.5 text-xs font-semibold text-white rounded-xl cursor-pointer shadow-md"
-              >
-                Confirm Payment of ₹699 & Request Approval
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
